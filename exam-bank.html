@@ -395,6 +395,9 @@
                 clearTimeout(timeout);
                 hideLoading();
 
+                // 6. 如果上次排隊到一半離開，回來後接著等同一份考卷
+                resumePendingJob();
+
             } catch (err) {
                 clearTimeout(timeout);
                 showError("LINE 驗證失敗，請重新開啟此頁面。");
@@ -622,7 +625,7 @@
             const cfElement = document.querySelector('[name="cf-turnstile-response"]');
             const turnstileResponse = cfElement ? cfElement.value : '';
 
-            setLoadingState("正在驅動雲端編譯器...", "產生測驗卷與解答中，請勿關閉視窗 (約需 2 ~ 3 分鐘)");
+            setLoadingState("正在登記組卷...", "若系統剛從休眠中喚醒，約需 1 分鐘");
 
             const currentFilters = {
                 "學年度": getSelectedValues('select-year'),
@@ -645,12 +648,13 @@
                 uid: urlUid,
                 exp: urlExp,
                 sign: urlSign,
-                cf_token: turnstileResponse
+                cf_token: turnstileResponse,
+                queue: true // 使用排隊模式：先拿號碼，再查進度
             };
 
             try {
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 90000);
+                const timeoutId = setTimeout(() => controller.abort(), 90000); // 伺服器休眠時喚醒約需 1 分鐘
 
                 const res = await fetch(`${RENDER_API_BASE}/generate`, {
                     method: 'POST',
@@ -658,66 +662,165 @@
                     body: JSON.stringify(payload),
                     signal: controller.signal
                 });
-
                 clearTimeout(timeoutId);
 
-                if (res.ok) {
-                    const responseData = await res.json();
-                    
-                    if (responseData.success) {
-                        let filterText = "";
-                        for (let key in responseData.filters) {
-                            if (responseData.filters[key] && responseData.filters[key].length > 0) {
-                                filterText += `◎ ${key}：${responseData.filters[key]}\n`;
-                            }
-                        }
-                        if (filterText === "") filterText = "◎ 條件：無 (全範圍隨機抽題)\n";
-                        
-                        let realName = responseData.student_name || "同學";
-                        if (realName !== "同學" && !realName.includes("同學") && !realName.includes("老師")) {
-                            realName += " 同學";
-                        }
-                        
-                        const lineMessage = `【雲端組卷產出成功通知】\n\n${realName}您好，這是為您篩選的 ${subject} 組卷！\n\n🔍 [篩選條件]\n${filterText}\n測驗卷連結：\n${responseData.exam_url}\n\n詳解卷連結：\n${responseData.ans_url}\n\n(本系統設有保護機制，連結將於 24 小時後自動銷毀。若發現任何題目有疑義或錯誤，請立即回報，並註明對應的題目編號。)`;
-
-                        if (liff.isInClient()) {
-                            await liff.sendMessages([{ type: 'text', text: lineMessage }]);
-                            try {
-                                await fetch(`${RENDER_API_BASE}/api/notify`, {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({
-                                        uid: urlUid,
-                                        exp: urlExp,
-                                        sign: urlSign,
-                                        message: "您的組卷已完成，請點擊上方連結查閱！" 
-                                    })
-                                });
-                            } catch (e) {
-                                console.error("通知發送失敗", e);
-                            }
-
-                            alert("組卷成功！已自動將考卷與解答傳送到聊天室。");
-                            liff.closeWindow();
-                        } else {
-                            alert("組卷成功！");
-                            console.log(lineMessage);
-                            hideLoading(); 
-                        }
-                    } else {
-                        showError("產出失敗：" + (responseData.error || "未知錯誤"));
-                    }
+                const data = await res.json().catch(() => ({}));
+                resetTurnstile(); // 驗證碼只能用一次，換一個新的，失敗時才能直接再按
+                if (!res.ok) {
+                    showError("伺服器拒絕：" + (data.error || "無回應"));
+                    return;
+                }
+                if (data.queued) {
+                    savePendingJob({ id: data.job_id, uid: urlUid, subject: subject });
+                    await waitForJob(data.job_id, urlUid, subject, data);
+                } else if (data.success) {
+                    await deliverExam(data, subject); // 後端還沒更新時，照原本的方式處理
                 } else {
-                    const errData = await res.json();
-                    showError("伺服器拒絕：" + (errData.error || "無回應")); 
+                    showError("產出失敗：" + (data.error || "未知錯誤"));
                 }
             } catch (err) {
                 console.error("錯誤：", err);
                 if (err.name === 'AbortError') {
-                    showError("連線逾時：伺服器處理時間超過 90 秒，請再試一次。");
+                    showError("連線逾時：伺服器沒有回應，請再試一次。");
                 } else {
                     showError("發生錯誤：" + err.message);
                 }
+            }
+        }
+
+        // ==========================================
+        // 排隊：查詢進度，輪到並完成後才傳送考卷
+        // ==========================================
+        const PENDING_JOB_KEY = "kkd_pending_job";
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+        function savePendingJob(job) {
+            try {
+                if (job) localStorage.setItem(PENDING_JOB_KEY, JSON.stringify({ ...job, time: Date.now() }));
+                else localStorage.removeItem(PENDING_JOB_KEY);
+            } catch (e) { /* 無法使用儲存空間時略過，不影響組卷 */ }
+        }
+
+        function resetTurnstile() {
+            try { if (window.turnstile) window.turnstile.reset(); } catch (e) { console.warn(e); }
+        }
+
+        async function resumePendingJob() {
+            let job = null;
+            try { job = JSON.parse(localStorage.getItem(PENDING_JOB_KEY)); } catch (e) { }
+            if (!job || job.uid !== currentUser.uid || Date.now() - job.time > 30 * 60 * 1000) {
+                savePendingJob(null);
+                return;
+            }
+            await waitForJob(job.id, job.uid, job.subject, null, true);
+        }
+
+        function showQueueState(state) {
+            const minutes = Math.max(1, Math.ceil((state.wait_seconds || 60) / 60));
+            if (state.status === 'waiting' && state.ahead > 0) {
+                setLoadingState(`排隊中，前面還有 ${state.ahead} 人`, `預計 ${minutes} 分鐘左右完成，請不要關閉視窗`);
+            } else {
+                setLoadingState("輪到您了，正在組卷...", "產生測驗卷與解答中，請不要關閉視窗");
+            }
+        }
+
+        async function waitForJob(jobId, uid, subject, firstState, isResume = false) {
+            if (firstState) showQueueState(firstState);
+            let failures = 0;
+            while (true) {
+                if (firstState || failures) await sleep(4000);
+                firstState = firstState || {};
+                let state = null, status = 0;
+                try {
+                    const res = await fetch(`${RENDER_API_BASE}/api/job?id=${encodeURIComponent(jobId)}&uid=${encodeURIComponent(uid)}`, { cache: 'no-store' });
+                    status = res.status;
+                    state = await res.json();
+                } catch (e) {
+                    // 手機切換網路或短暫斷線：再試，連續失敗約 2 分鐘才放棄
+                    if (++failures >= 30) {
+                        showError("連線中斷：請確認網路後重新開啟此頁面，系統會接著查詢您的考卷。");
+                        return;
+                    }
+                    continue;
+                }
+                if (status === 404) {
+                    savePendingJob(null);
+                    hideLoading();
+                    if (!isResume) showError(state.error || "找不到這份組卷紀錄，請重新按一次組卷。");
+                    return;
+                }
+                if (status !== 200) {
+                    if (++failures >= 30) { showError("伺服器忙碌中，請稍後重新開啟此頁面。"); return; }
+                    continue;
+                }
+                failures = 0;
+                if (state.status !== 'done') {
+                    showQueueState(state);
+                    continue;
+                }
+                if (!state.ok) {
+                    savePendingJob(null);
+                    showError("產出失敗：" + ((state.result && state.result.error) || "未知錯誤"));
+                    return;
+                }
+                try {
+                    await deliverExam(state.result, subject);
+                    savePendingJob(null);
+                } catch (e) {
+                    console.error("傳送失敗", e);
+                    showError("考卷已完成，但傳送到聊天室時失敗。請重新開啟此頁面，系統會再傳一次。");
+                }
+                return;
+            }
+        }
+
+        // ==========================================
+        // 考卷完成：把連結傳到聊天室
+        // ==========================================
+        async function deliverExam(responseData, subject) {
+            const urlParams = new URLSearchParams(window.location.search);
+            const urlUid = urlParams.get('uid');
+            const urlExp = urlParams.get('exp');
+            const urlSign = urlParams.get('sign');
+
+            let filterText = "";
+            for (let key in responseData.filters) {
+                if (responseData.filters[key] && responseData.filters[key].length > 0) {
+                    filterText += `◎ ${key}：${responseData.filters[key]}\n`;
+                }
+            }
+            if (filterText === "") filterText = "◎ 條件：無 (全範圍隨機抽題)\n";
+            
+            let realName = responseData.student_name || "同學";
+            if (realName !== "同學" && !realName.includes("同學") && !realName.includes("老師")) {
+                realName += " 同學";
+            }
+            
+            const lineMessage = `【雲端組卷產出成功通知】\n\n${realName}您好，這是為您篩選的 ${subject} 組卷！\n\n🔍 [篩選條件]\n${filterText}\n測驗卷連結：\n${responseData.exam_url}\n\n詳解卷連結：\n${responseData.ans_url}\n\n(本系統設有保護機制，連結將於 24 小時後自動銷毀。若發現任何題目有疑義或錯誤，請立即回報，並註明對應的題目編號。)`;
+
+            if (liff.isInClient()) {
+                await liff.sendMessages([{ type: 'text', text: lineMessage }]);
+                try {
+                    await fetch(`${RENDER_API_BASE}/api/notify`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            uid: urlUid,
+                            exp: urlExp,
+                            sign: urlSign,
+                            message: "您的組卷已完成，請點擊上方連結查閱！" 
+                        })
+                    });
+                } catch (e) {
+                    console.error("通知發送失敗", e);
+                }
+
+                alert("組卷成功！已自動將考卷與解答傳送到聊天室。");
+                liff.closeWindow();
+            } else {
+                alert("組卷成功！");
+                console.log(lineMessage);
+                hideLoading(); 
             }
         }
         // ==========================================
