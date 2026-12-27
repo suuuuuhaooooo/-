@@ -100,7 +100,7 @@
             display: block; font-size: 13px; color: #444; margin-bottom: 6px; font-weight: bold; letter-spacing: 1px;
         }
         
-        select, input[type="number"] {
+        select, input[type="number"], input[type="text"] {
             width: 100%;
             padding: 12px 15px;
             border: 1px solid #ddd;
@@ -118,12 +118,21 @@
             background-position: right 15px center;
             background-size: 15px;
         }
-        select:focus, input[type="number"]:focus {
+        select:focus, input[type="number"]:focus, input[type="text"]:focus {
             border-color: var(--primary);
             background-color: #fff;
             box-shadow: 0 0 0 3px rgba(142,151,117,0.1);
         }
         select:disabled, input[type="number"]:disabled { background-color: #eee; color: #999; cursor: not-allowed; }
+
+        input[type="text"] { background-image: none; }
+        .field-hint { font-size: 12px; color: #999; margin-top: 5px; line-height: 1.5; }
+        .code-row { display: flex; gap: 10px; }
+        .code-row input { flex: 1; text-transform: uppercase; letter-spacing: 2px; }
+        .code-row button {
+            background: white; color: var(--primary); border: 1px solid var(--primary); border-radius: 8px; padding: 0 18px;
+            font-size: 14px; font-weight: 700; letter-spacing: 1px; font-family: "Noto Serif TC", serif; cursor: pointer; white-space: nowrap;
+        }
 
         .main-btn { 
             background: var(--primary); color: white; border: none; padding: 15px; 
@@ -213,7 +222,7 @@
         
         <div class="filter-card">
             <h2>自訂考卷條件</h2>
-            <p>請自由組合篩選條件，無須依照順序，系統將自動過濾符合的題目 (可複選，不選代表全部)。</p>
+            <p>由上往下選擇，下面的選單會自動只留下符合的項目 (可複選，不選代表全部)。</p>
             
             <div class="info-box" id="db-info">
                 請先選擇科目以載入題庫。
@@ -228,48 +237,74 @@
             </div>
 
             <div class="input-group">
-                <label>選擇學年度</label>
-                <select id="select-year" onchange="updateAvailableCount()" multiple disabled></select>
+                <label>選擇年段</label>
+                <select id="select-grade" onchange="onFilterChange('select-grade')" multiple disabled></select>
             </div>
 
             <div class="input-group">
                 <label>選擇學期</label>
-                <select id="select-semester" onchange="updateAvailableCount()" multiple disabled></select>
-            </div>
-
-            <div class="input-group">
-                <label>選擇年段</label>
-                <select id="select-grade" onchange="updateAvailableCount()" multiple disabled></select>
-            </div>
-
-            <div class="input-group">
-                <label>選擇段考</label>
-                <select id="select-exam" onchange="updateAvailableCount()" multiple disabled></select>
+                <select id="select-semester" onchange="onFilterChange('select-semester')" multiple disabled></select>
             </div>
 
             <div class="input-group">
                 <label>選擇版本</label>
-                <select id="select-version" onchange="updateAvailableCount()" multiple disabled></select>
+                <select id="select-version" onchange="onFilterChange('select-version')" multiple disabled></select>
+            </div>
+
+            <div class="input-group">
+                <label>選擇段考</label>
+                <select id="select-exam" onchange="onFilterChange('select-exam')" multiple disabled></select>
             </div>
 
             <div class="input-group">
                 <label>選擇章節</label>
-                <select id="select-chapter" onchange="updateAvailableCount()" multiple disabled></select>
+                <select id="select-chapter" onchange="onFilterChange('select-chapter')" multiple disabled></select>
+                <div class="field-hint" id="hint-chapter"></div>
             </div>
 
             <div class="input-group">
-                <label>選擇次小節</label>
-                <select id="select-subchapter" onchange="updateAvailableCount()" multiple disabled></select>
+                <label>選擇小節</label>
+                <select id="select-subchapter" onchange="onFilterChange('select-subchapter')" multiple disabled></select>
+                <div class="field-hint" id="hint-subchapter"></div>
+            </div>
+
+            <div class="input-group" id="group-knowledge" style="display: none;">
+                <label>選擇知識點 (可跨版本找同一個觀念)</label>
+                <select id="select-knowledge" onchange="onFilterChange('select-knowledge')" multiple disabled></select>
             </div>
 
             <div class="input-group">
                 <label>選擇題型</label>
-                <select id="select-type" onchange="updateAvailableCount()" multiple disabled></select>
+                <select id="select-type" onchange="onFilterChange('select-type')" multiple disabled></select>
             </div>
 
             <div class="input-group">
                 <label>選擇難易度</label>
-                <select id="select-difficulty" onchange="updateAvailableCount()" multiple disabled></select>
+                <select id="select-difficulty" onchange="onFilterChange('select-difficulty')" multiple disabled></select>
+            </div>
+
+            <div class="input-group">
+                <label>選擇學年度</label>
+                <select id="select-year" onchange="onFilterChange('select-year')" multiple disabled></select>
+            </div>
+
+            <div class="input-group">
+                <label>難度配置</label>
+                <select id="select-mix">
+                    <option value="standard" selected>標準 (基礎 3：中等 5：困難 2)</option>
+                    <option value="basic">打好基礎 (基礎 6：中等 3：困難 1)</option>
+                    <option value="challenge">挑戰 (基礎 1：中等 4：困難 5)</option>
+                    <option value="">完全隨機</option>
+                </select>
+                <div class="field-hint">已經選了「難易度」時，以您選的難易度為準。</div>
+            </div>
+
+            <div class="input-group">
+                <label>版面</label>
+                <select id="select-layout">
+                    <option value="" selected>一般 (計算題、應用題留作答空間)</option>
+                    <option value="compact">省紙 (不留作答空間)</option>
+                </select>
             </div>
 
             <!-- 抽卷題數 (改為 100 的因數選單) -->
@@ -290,6 +325,16 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                 開始雲端組卷
             </button>
+        </div>
+
+        <!-- 用試卷編號重印 -->
+        <div class="filter-card" id="reprint-card" style="display: none;">
+            <h2>重印考卷</h2>
+            <p>輸入考卷上的「編號」，就能再產生一份題目和順序都相同的考卷。使用前請先完成上方的安全驗證。</p>
+            <div class="code-row">
+                <input type="text" id="input-code" maxlength="12" placeholder="例如 6UCUZVQ" autocomplete="off">
+                <button type="button" onclick="reprintByCode()">重印</button>
+            </div>
         </div>
 
     </div>
@@ -395,6 +440,8 @@
                 clearTimeout(timeout);
                 hideLoading();
 
+                loadFeatures();
+
                 // 6. 如果上次排隊到一半離開，回來後接著等同一份考卷
                 resumePendingJob();
 
@@ -468,55 +515,107 @@
             return Array.from(select.selectedOptions).map(opt => opt.value);
         }
 
-        function initDropdowns() {
-            populateSelect('select-year', '學年度');
-            populateSelect('select-semester', '學期');
-            populateSelect('select-grade', '年段');
-            populateSelect('select-exam', '段考');
-            populateSelect('select-version', '版本');
-            populateSelect('select-chapter', '章節');
-            populateSelect('select-subchapter', '次小節');
-            populateSelect('select-type', '題型');
-            populateSelect('select-difficulty', '難易度');
+        // 選單由上往下連動：改了上面的條件，下面的選單只留下還找得到題目的項目
+        const FILTERS = [
+            ['select-grade', '年段'], ['select-semester', '學期'], ['select-version', '版本'], ['select-exam', '段考'],
+            ['select-chapter', '章節'], ['select-subchapter', '次小節'], ['select-knowledge', '知識點'],
+            ['select-type', '題型'], ['select-difficulty', '難易度'], ['select-year', '學年度']
+        ];
+        const MENU_ORDER = {
+            '年段': ['一', '二', '三', '四', '五', '六', '七', '八', '九'], '學期': ['上', '下'], '段考': ['期中考', '期末考'],
+            '題型': ['單選', '是非', '填空', '計算', '作圖', '應用', '非選'], '難易度': ['基礎', '中等', '困難']
+        };
 
+        function valuesOf(q, key) {
+            const text = String(q[key] || '').trim();
+            if (key === '知識點') return text.split('、').map(v => v.trim()).filter(Boolean);
+            return text ? [text] : [];
+        }
+
+        function matches(q, key, chosen) {
+            return chosen.length === 0 || valuesOf(q, key).some(v => chosen.includes(v));
+        }
+
+        function currentFilters() {
+            const result = {};
+            FILTERS.forEach(([id, key]) => { result[key] = getSelectedValues(id); });
+            return result;
+        }
+
+        function initDropdowns() {
+            FILTERS.forEach(([id]) => { document.getElementById(id).innerHTML = ''; });
+            rebuildMenus(0);
             document.getElementById('input-count').disabled = false;
-            updateAvailableCount(); 
+            updateAvailableCount();
             hideLoading();
+        }
+
+        function onFilterChange(id) {
+            rebuildMenus(FILTERS.findIndex(f => f[0] === id) + 1);
+            updateAvailableCount();
+        }
+
+        function rebuildMenus(from) {
+            for (let i = from; i < FILTERS.length; i++) {
+                const [id, key] = FILTERS[i];
+                const above = FILTERS.slice(0, i).map(([aid, akey]) => [akey, getSelectedValues(aid)]);
+                const pool = globalQuestions.filter(q => above.every(([akey, chosen]) => matches(q, akey, chosen)));
+                fillMenu(id, key, pool);
+            }
+        }
+
+        // 「第十章」要排在「第二章」後面，所以把國字數字換成數字再比
+        function sortKey(value) {
+            const digits = '零一二三四五六七八九';
+            return value.replace(/第([一二三四五六七八九十]+)([章單元課])/, (_, n, unit) => {
+                const [tens, ones] = n.includes('十') ? n.split('十') : ['', n];
+                const number = (n.includes('十') ? (tens ? digits.indexOf(tens) : 1) * 10 : 0) + (ones ? digits.indexOf(ones) : 0);
+                return `第${number}${unit}`;
+            });
+        }
+
+        function compareValues(key, a, b) {
+            const order = MENU_ORDER[key];
+            if (order && (order.includes(a) || order.includes(b))) {
+                return (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99);
+            }
+            return sortKey(a).localeCompare(sortKey(b), 'zh-Hant', { numeric: true });
+        }
+
+        // 章節和小節很多，先選好上面的條件才開放，避免選單長到找不到
+        function lockReason(key) {
+            const need = (id, dataKey) => globalQuestions.some(q => q[dataKey]) && getSelectedValues(id).length === 0;
+            if (key === '章節' && (need('select-grade', '年段') || need('select-version', '版本'))
+                && new Set(globalQuestions.map(q => q['章節'])).size > 40) return '請先選擇年段和版本。';
+            if (key === '次小節' && need('select-chapter', '章節')) return '請先選擇章節。';
+            return '';
+        }
+
+        function fillMenu(id, key, pool) {
+            const select = document.getElementById(id);
+            const keep = new Set(getSelectedValues(id));
+            const reason = lockReason(key);
+            const counts = new Map();
+            if (!reason) pool.forEach(q => valuesOf(q, key).forEach(v => counts.set(v, (counts.get(v) || 0) + 1)));
+            select.innerHTML = '';
+            [...counts.keys()].sort((a, b) => compareValues(key, a, b)).forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = v;
+                opt.innerText = `${v}　(${counts.get(v)} 題)`;
+                opt.selected = keep.has(v);
+                select.appendChild(opt);
+            });
+            select.disabled = counts.size === 0;
+            if (key === '知識點') document.getElementById('group-knowledge').style.display = counts.size ? '' : 'none';
+            const hint = document.getElementById({ '章節': 'hint-chapter', '次小節': 'hint-subchapter' }[key]);
+            if (hint) hint.innerText = reason;
         }
 
         function updateAvailableCount() {
             if (!globalQuestions.length) return 0;
+            const filters = Object.entries(currentFilters());
+            const matchCount = globalQuestions.filter(q => filters.every(([key, chosen]) => matches(q, key, chosen))).length;
 
-            const filters = {
-                "學年度": getSelectedValues('select-year'),
-                "學期": getSelectedValues('select-semester'),
-                "年段": getSelectedValues('select-grade'),
-                "段考": getSelectedValues('select-exam'),
-                "版本": getSelectedValues('select-version'),
-                "章節": getSelectedValues('select-chapter'),
-                "次小節": getSelectedValues('select-subchapter'),
-                "題型": getSelectedValues('select-type'),
-                "難易度": getSelectedValues('select-difficulty')
-            };
-            
-            let matchCount = 0;
-            globalQuestions.forEach(q => {
-                let match = true;
-                for (let key in filters) {
-                    // 如果這個條件有被勾選
-                    if (filters[key].length > 0) {
-                        let actualVal = String(q[key] || '').trim();
-                        // 只要題目符合勾選的「其中一個」就算過關 (OR 邏輯)
-                        let matchedAny = filters[key].some(expected => actualVal.includes(expected));
-                        if (!matchedAny) {
-                            match = false;
-                            break;
-                        }
-                    }
-                }
-                if (match) matchCount++;
-            });
-            
             // 更新 UI 顯示
             document.getElementById('db-info').innerHTML = `
                 <b>資料庫同步完成</b><br>
@@ -525,35 +624,10 @@
                     當前條件可用題數：${matchCount} 題
                 </span>
             `;
-            
+
             // 如果題數為 0，鎖定按鈕防止使用者送出報錯
             document.getElementById('generate-btn').disabled = (matchCount === 0);
             return matchCount; // 回傳題數給送出按鈕檢查用
-        }
-
-        function populateSelect(elementId, columnKey) {
-            let uniqueValues = [...new Set(globalQuestions.map(q => q[columnKey]).filter(Boolean))];
-            
-            // ⚡️ 加上排序邏輯（支援數字與中文筆畫排序）
-            uniqueValues.sort((a, b) => {
-                let numA = parseFloat(a);
-                let numB = parseFloat(b);
-                if (!isNaN(numA) && !isNaN(numB)) {
-                    return numA - numB;
-                }
-                return String(a).localeCompare(String(b), 'zh-Hant');
-            });
-
-            const select = document.getElementById(elementId);
-            if (!select) return;
-            select.innerHTML = ''; // 複選不需要「全部」選項，清空即可
-            uniqueValues.forEach(val => {
-                let opt = document.createElement('option');
-                opt.value = val; 
-                opt.innerText = val;
-                select.appendChild(opt);
-            });
-            select.disabled = false;
         }
 
         // ==========================================
@@ -595,6 +669,7 @@
             }
 
             // 4. 全部檢查通過，顯示版權宣告視窗
+            reprintCode = "";
             document.getElementById('copyright-modal').style.display = 'flex';
         }
 
@@ -611,6 +686,41 @@
         // ==========================================
         // 傳送指令給 Render 伺服器
         // ==========================================
+        let reprintCode = ""; // 有值時代表這次是重印
+
+        function reprintByCode() {
+            const code = document.getElementById('input-code').value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+            if (code.length < 5) {
+                alert("請輸入考卷上的編號。");
+                return;
+            }
+            const cfElement = document.querySelector('[name="cf-turnstile-response"]');
+            if (!cfElement || !cfElement.value) {
+                alert("請先完成上方的機器人安全驗證！");
+                return;
+            }
+            reprintCode = code;
+            document.getElementById('copyright-modal').style.display = 'flex';
+        }
+
+        // 記住最近出過的題目，下次優先抽沒出過的 (只存在自己的手機裡)
+        const RECENT_KEY = "kkd_recent_questions";
+        function recentQuestions() {
+            try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch (e) { return []; }
+        }
+        function rememberQuestions(ids) {
+            try { localStorage.setItem(RECENT_KEY, JSON.stringify([...new Set([...(ids || []), ...recentQuestions()])].slice(0, 600))); } catch (e) { }
+        }
+
+        // 後端有開啟試卷編號功能時，才顯示「重印考卷」
+        async function loadFeatures() {
+            try {
+                const res = await fetch(`${RENDER_API_BASE}/api/features`);
+                const data = await res.json();
+                document.getElementById('reprint-card').style.display = data.paper_code ? '' : 'none';
+            } catch (e) { console.warn(e); }
+        }
+
         async function triggerRenderCompilation() {
             // 這裡不再需要前面的 alert 檢查了，因為已經在 checkBeforeGenerate 嚴格把關過
             const subject = document.getElementById('select-subject').value;
@@ -627,24 +737,16 @@
 
             setLoadingState("正在登記組卷...", "若系統剛從休眠中喚醒，約需 1 分鐘");
 
-            const currentFilters = {
-                "學年度": getSelectedValues('select-year'),
-                "學期": getSelectedValues('select-semester'),
-                "年段": getSelectedValues('select-grade'),
-                "段考": getSelectedValues('select-exam'),
-                "版本": getSelectedValues('select-version'),
-                "章節": getSelectedValues('select-chapter'),
-                "次小節": getSelectedValues('select-subchapter'),
-                "題型": getSelectedValues('select-type'),
-                "難易度": getSelectedValues('select-difficulty')
-            };
-
             // 將參數包裝進 payload 送給 Python
             const payload = {
                 subject: subject,
                 name: currentUser.name, 
                 questionCount: count,
-                filters: currentFilters,
+                filters: currentFilters(),
+                level_mix: document.getElementById('select-mix').value,
+                compact: document.getElementById('select-layout').value === 'compact',
+                recent_ids: recentQuestions(),
+                paper_code: reprintCode,
                 uid: urlUid,
                 exp: urlExp,
                 sign: urlSign,
@@ -782,6 +884,8 @@
             const urlUid = urlParams.get('uid');
             const urlExp = urlParams.get('exp');
             const urlSign = urlParams.get('sign');
+            subject = responseData.subject || subject;
+            rememberQuestions(responseData.question_ids);
 
             let filterText = "";
             for (let key in responseData.filters) {
@@ -796,7 +900,11 @@
                 realName += " 同學";
             }
             
-            const lineMessage = `【雲端組卷產出成功通知】\n\n${realName}您好，這是為您篩選的 ${subject} 組卷！\n\n🔍 [篩選條件]\n${filterText}\n測驗卷連結：\n${responseData.exam_url}\n\n詳解卷連結：\n${responseData.ans_url}\n\n(本系統設有保護機制，連結將於 24 小時後自動銷毀。若發現任何題目有疑義或錯誤，請立即回報，並註明對應的題目編號。)`;
+            let paperText = responseData.question_count ? `◎ 題數：${responseData.question_count} 題\n` : "";
+            if (responseData.paper_code) paperText += `◎ 試卷編號：${responseData.paper_code} (輸入編號可重印同一份)\n`;
+            if (responseData.missing) paperText += `◎ 有 ${responseData.missing} 題已從題庫移除，這次沒有印出\n`;
+
+            const lineMessage = `【雲端組卷產出成功通知】\n\n${realName}您好，這是為您篩選的 ${subject} 組卷！\n\n🔍 [篩選條件]\n${filterText}${paperText}\n測驗卷連結：\n${responseData.exam_url}\n\n詳解卷連結：\n${responseData.ans_url}\n\n(本系統設有保護機制，連結將於 24 小時後自動銷毀。若發現任何題目有疑義或錯誤，請立即回報，並註明對應的題目編號。)`;
 
             if (liff.isInClient()) {
                 await liff.sendMessages([{ type: 'text', text: lineMessage }]);
