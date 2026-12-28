@@ -350,7 +350,53 @@
         const MY_LIFF_ID = "2010896789-64Pzz9hx";
         const RENDER_API_BASE = "https://question-database-jvfp.onrender.com";
 
+        // ==========================================
+        // 0. 連線：後端休眠時要約 1 分鐘才會醒，所以一打開頁面就先叫醒，連不上會自動重試
+        // ==========================================
+        async function callServer(path, maxSeconds = 150) {
+            const start = Date.now();
+            while (true) {
+                try {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 75000);
+                    const res = await fetch(RENDER_API_BASE + path, { signal: controller.signal });
+                    if (res.status === 404) { clearTimeout(timer); return {}; } // 後端還沒更新到這個功能
+                    const data = await res.json().finally(() => clearTimeout(timer));
+                    if (res.status < 500) return data; // 4xx 是後端明確拒絕，不用重試
+                    throw new Error(data.error || '伺服器忙碌中');
+                } catch (e) {
+                    if (Date.now() - start > maxSeconds * 1000) throw e;
+                    await sleep(3000);
+                }
+            }
+        }
+        const wakeServer = () => callServer('/api/wake').catch(() => null);
+        wakeServer();
+
+        // 等待時告訴使用者現在在做什麼，不要只有轉圈圈
+        let waitTimer = null;
+        function startWaiting(mainText, subText) {
+            stopWaiting();
+            const start = Date.now();
+            setLoadingState(mainText, subText);
+            waitTimer = setInterval(() => {
+                const seconds = Math.round((Date.now() - start) / 1000);
+                if (seconds >= 5) setLoadingState("正在啟動伺服器，請稍候", `一段時間沒有人使用時，需要約 1 分鐘啟動 (已等待 ${seconds} 秒)`);
+            }, 1000);
+        }
+        function stopWaiting() { clearInterval(waitTimer); waitTimer = null; }
+
+        // 把上次的科目和選單存在手機裡，下次打開不用等伺服器 (只有章節、題型這些標籤，沒有題目)
+        const MENU_KEY = "kkd_menu_";
+        function readSaved(name) {
+            try { return JSON.parse(localStorage.getItem(MENU_KEY + name)); } catch (e) { return null; }
+        }
+        function writeSaved(name, data) {
+            try { localStorage.setItem(MENU_KEY + name, JSON.stringify(data)); } catch (e) { }
+        }
+
         let globalQuestions = [];
+        let bankStatus = "資料庫同步完成";
         let currentUser = { name: "同學", uid: "" };
 
         // ==========================================
@@ -436,8 +482,8 @@
                 }
                 
                 // 5. 成功驗證與通過時效檢查，載入科目
+                clearTimeout(timeout); // LINE 驗證到這裡已經完成，後面等的是題庫伺服器
                 await loadSubjects();
-                clearTimeout(timeout);
                 hideLoading();
 
                 loadFeatures();
@@ -452,20 +498,38 @@
             }
         });
         async function loadSubjects() {
-            try {
-                const res = await fetch(`${RENDER_API_BASE}/api/subjects`);
-                const subjects = await res.json();
-                const select = document.getElementById('select-subject');
-                select.innerHTML = '<option value="" disabled selected>請選擇科目...</option>';
-                subjects.forEach(sub => {
-                    let opt = document.createElement('option');
-                    opt.value = sub;
-                    opt.innerText = sub;
-                    select.appendChild(opt);
-                });
-            } catch(e) {
-                showError("無法載入科目清單，請確認網路連線。");
+            const saved = readSaved('subjects');
+            const refresh = callServer('/api/subjects').then(subjects => {
+                if (!Array.isArray(subjects) || !subjects.length) throw new Error(subjects.error || '沒有科目');
+                writeSaved('subjects', subjects);
+                showSubjects(subjects);
+            });
+            if (saved) {
+                showSubjects(saved); // 先用上次的清單，背後更新
+                refresh.catch(e => console.warn(e));
+                return;
             }
+            startWaiting("正在載入科目...", "請稍候");
+            try {
+                await refresh;
+            } catch (e) {
+                showError("目前連不上題庫伺服器，請過 1 分鐘再重新開啟。");
+            } finally {
+                stopWaiting();
+            }
+        }
+
+        function showSubjects(subjects) {
+            const select = document.getElementById('select-subject');
+            const chosen = select.value;
+            select.innerHTML = '<option value="" disabled selected>請選擇科目...</option>';
+            subjects.forEach(sub => {
+                let opt = document.createElement('option');
+                opt.value = sub;
+                opt.innerText = sub;
+                select.appendChild(opt);
+            });
+            if (subjects.includes(chosen)) select.value = chosen;
         }
 
         // ==========================================
@@ -481,29 +545,58 @@
             const exp = urlParams.get('exp') || "";
             const sign = urlParams.get('sign') || "";
 
-            setLoadingState("正在同步雲端題庫資料...", `向資料庫請求【${subject}】題庫中 (這可能需要數十秒的連線時間)`);
-            
-            try {
-                // 將憑證加入請求網址中
-                const fetchUrl = `${RENDER_API_BASE}/api/questions?subject=${subject}&uid=${uid}&exp=${exp}&sign=${sign}`;
-                const response = await fetch(fetchUrl);
-                const data = await response.json();
-                
-                if (data.error) {
-                    throw new Error(data.error);
-                }
-                
-                if (!data || data.length === 0) {
-                    throw new Error(`${subject}題庫目前沒有資料`);
-                }
-                
-                globalQuestions = data;
-                initDropdowns();
+            const request = callServer(`/api/questions?format=2&subject=${encodeURIComponent(subject)}&uid=${encodeURIComponent(uid)}&exp=${encodeURIComponent(exp)}&sign=${encodeURIComponent(sign)}`)
+                .then(data => {
+                    if (data.error) throw new Error(data.error);
+                    const questions = unpackMenu(data);
+                    if (!questions.length) throw new Error(`${subject}題庫目前沒有資料`);
+                    writeSaved(subject, data);
+                    return questions;
+                });
+            const stillHere = () => document.getElementById('select-subject').value === subject;
 
+            // 看過這一科：先用上次的選單，背後更新，已經選好的條件會保留
+            const saved = readSaved(subject);
+            if (saved) {
+                globalQuestions = unpackMenu(saved);
+                bankStatus = "先顯示上次的選單，正在更新...";
+                initDropdowns();
+                try {
+                    const questions = await request;
+                    if (!stillHere()) return;
+                    globalQuestions = questions;
+                    bankStatus = "資料庫同步完成";
+                    rebuildMenus(0);
+                } catch (error) {
+                    if (!stillHere()) return;
+                    bankStatus = "目前無法更新，顯示的是上次的選單";
+                    console.warn(error);
+                    if (/拒絕存取/.test(error.message)) showError("題庫同步失敗：" + error.message);
+                }
+                updateAvailableCount();
+                return;
+            }
+
+            startWaiting("正在載入題庫...", `正在準備【${subject}】的選單`);
+            try {
+                const questions = await request;
+                stopWaiting();
+                if (!stillHere()) return;
+                globalQuestions = questions;
+                bankStatus = "資料庫同步完成";
+                initDropdowns();
             } catch (error) {
-                showError("題庫同步失敗：" + error.message);
+                stopWaiting();
+                showError("題庫同步失敗：" + (/拒絕|沒有資料|未提供/.test(error.message) ? error.message : "目前連不上題庫伺服器，請過 1 分鐘再試。"));
+                document.getElementById('select-subject').value = "";
                 console.error(error);
             }
+        }
+
+        // 後端把重複的文字只傳一次，這裡還原成一題一筆；後端還沒更新時，直接使用原本的格式
+        function unpackMenu(data) {
+            if (Array.isArray(data)) return data;
+            return data.rows.map(row => Object.fromEntries(data.keys.map((key, i) => [key, data.words[i][row[i]]])));
         }
         // ==========================================
         // 3. 無階層選單初始化與複選邏輯
@@ -618,7 +711,7 @@
 
             // 更新 UI 顯示
             document.getElementById('db-info').innerHTML = `
-                <b>資料庫同步完成</b><br>
+                <b>${bankStatus}</b><br>
                 目前題庫總計收錄：<b>${globalQuestions.length}</b> 題。<br>
                 <span style="color: #c0392b; font-weight: bold; font-size: 14px; display: inline-block; margin-top: 8px;">
                     當前條件可用題數：${matchCount} 題
@@ -715,8 +808,7 @@
         // 後端有開啟試卷編號功能時，才顯示「重印考卷」
         async function loadFeatures() {
             try {
-                const res = await fetch(`${RENDER_API_BASE}/api/features`);
-                const data = await res.json();
+                const data = await callServer('/api/features');
                 document.getElementById('reprint-card').style.display = data.paper_code ? '' : 'none';
             } catch (e) { console.warn(e); }
         }
@@ -735,7 +827,11 @@
             const cfElement = document.querySelector('[name="cf-turnstile-response"]');
             const turnstileResponse = cfElement ? cfElement.value : '';
 
-            setLoadingState("正在登記組卷...", "若系統剛從休眠中喚醒，約需 1 分鐘");
+            // 頁面放著太久，伺服器可能又睡著了：先確認它醒著，再送出
+            startWaiting("正在登記組卷...", "請稍候");
+            await wakeServer();
+            stopWaiting();
+            setLoadingState("正在登記組卷...", "請稍候");
 
             // 將參數包裝進 payload 送給 Python
             const payload = {
