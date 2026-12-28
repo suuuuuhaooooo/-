@@ -274,6 +274,8 @@
         .preview { position: sticky; top: 118px; z-index: 40; background: #e9ebe3; border-radius: 10px; padding: 10px; margin: 0 0 14px; display: flex; justify-content: center; align-items: flex-end; gap: 14px; }
         .preview figure { margin: 0; text-align: center; }
         .preview svg { display: block; height: 176px; width: auto; background: white; box-shadow: 0 2px 7px rgba(0,0,0,0.18); }
+        .preview.wide figure { flex: 1 1 0; min-width: 0; max-width: 300px; }
+        .preview.wide svg { width: 100%; height: auto; }
         .preview figcaption { font-size: 11px; color: #666; margin-top: 5px; }
 
         /* 確認清單 */
@@ -585,11 +587,13 @@
         };
         const PRESET_NAMES = { standard: ['標準', '一般考卷'], compact: ['省紙', '小字不留空'], large: ['大字', '單欄好閱讀'], teacher: ['教師用', '標配分座號'] };
         const LAYOUT_DEFAULT = {
-            paper: 'A4', columns: null, font: 'm', line: 'normal', header: 'band', theme: 'color', cover: null, title: '', subtitle: '',
+            paper: 'A4', orient: null, columns: null, font: 'm', line: 'normal', header: 'band', theme: 'color', cover: null, school: '', title: '', subtitle: '',
             show_name: true, show_class: false, show_score: true, show_date: true,
             arrange: 'type', sequence: 'random', numbering: 'continue', option_label: 'auto', pairs: true, zhuyin: 'auto', picture: 1, score_inline: false,
+            option_layout: 'auto', answer_sheet: false, grade_box: false, answer_attr: false, tag_break: null,
             work_style: 'blank', space: { '計算': 2.5, '作圖': 0, '應用': 3.5, '非選': 4 },
-            answer: null, answer_key: true, answer_color: 'color', answer_source: true
+            answer: null, answer_key: true, answer_color: 'color', answer_source: true,
+            page_pos: null, page_style: 'plain', page_start: 1, spec: 'off', spec_row: '章節', spec_col: 'auto'
         };
         const TEMPLATES = [
             ['段考型 (100 分)', [['單選', 10, 3], ['填空', 10, 3], ['計算', 4, 5], ['應用', 4, 5]]],
@@ -624,11 +628,24 @@
 
         const subjectNow = () => document.getElementById('select-subject').value;
         const isPrimary = () => !subjectNow() || /國小|^數學$/.test(subjectNow());
-        // columns、cover、answer 沒有指定時，依科目決定
+        // 每種紙張可以用幾欄：[最少, 最多, 國小預設, 國中預設] (後端 options.py 的 COLUMNS 要和這裡一樣)
+        const COLUMNS = {
+            'A4 portrait': [1, 2, 2, 1], 'A4 landscape': [1, 3, 3, 2], 'A3 portrait': [1, 3, 3, 2], 'A3 landscape': [2, 4, 4, 2],
+            'B4 portrait': [1, 2, 2, 1], 'B4 landscape': [2, 4, 3, 2], 'B5 portrait': [1, 2, 2, 1], 'B5 landscape': [1, 3, 2, 2]
+        };
+        const columnRange = L => COLUMNS[`${L.paper} ${L.orient || (L.paper === 'A3' ? 'landscape' : 'portrait')}`];
+        // orient、columns、cover、answer、page_pos 沒有指定時，依紙張和科目決定
         function layoutNow() {
             const L = { ...setup.layout };
-            if (L.columns === null) L.columns = isPrimary() ? 2 : 1;
-            if (L.cover === null) L.cover = !isPrimary();
+            L.orient = L.orient || (L.paper === 'A3' ? 'landscape' : 'portrait');
+            const [low, high, usual, junior] = columnRange(L);
+            L.columns = Math.min(Math.max(L.columns || (isPrimary() ? usual : junior), low), high);
+            L.cover = L.orient === 'portrait' && (L.cover === null ? !isPrimary() : L.cover); // 橫式把標題直接放在第一頁上面
+            const has = k => globalQuestions.some(q => q[k]); // 題庫還沒有的屬性不能選
+            if (L.spec_col === 'auto' || !has(L.spec_col)) L.spec_col = has('認知向度') ? '認知向度' : '難易度';
+            if (!has(L.spec_row)) L.spec_row = '章節';
+            if (L.tag_break === null) L.tag_break = !isPrimary(); // 國小的圓圈和教材一樣接著寫
+            if (L.page_pos === null) L.page_pos = isPrimary() ? 'top' : 'center';
             if (L.answer === null) L.answer = isPrimary() ? 'filled' : 'detail';
             return L;
         }
@@ -830,27 +847,36 @@
         // 每一項：[設定名稱, 顯示名稱, 種類, 選項]；cards 有圖示，seg 是一排按鈕，switch 是開關
         const OPTIONS_LAYOUT = [
             ['紙張與文字', [
-                ['paper', '紙張', 'cards', [['A4', 'A4'], ['B4', 'B4'], ['B5', 'B5']]],
-                ['columns', '欄數', 'cards', [[1, '單欄'], [2, '雙欄']]],
+                ['paper', '紙張', 'cards', [['A4', 'A4'], ['A3', 'A3'], ['B4', 'B4'], ['B5', 'B5']]],
+                ['orient', '方向', 'cards', [['portrait', '直式'], ['landscape', '橫式']]],
+                ['columns', '欄數', 'cards', [[1, '單欄'], [2, '雙欄'], [3, '三欄'], [4, '四欄']]],
                 ['font', '字的大小', 'seg', [['s', '小'], ['m', '標準'], ['l', '大'], ['xl', '特大']]],
                 ['line', '行距', 'seg', [['tight', '緊'], ['normal', '標準'], ['loose', '寬']]],
                 ['theme', '色彩', 'seg', [['color', '彩色'], ['gray', '黑白列印']], () => isPrimary()]
             ]],
             ['卷頭', [
+                ['school', '學校或補習班名稱', 'text', '留白就不印', 20],
                 ['title', '考卷標題', 'text', '留白就用科目、年級和段考', 24],
                 ['subtitle', '副標題', 'text', '留白就用版本和章節', 40],
                 ['header', '標題樣式', 'cards', [['band', '色塊標題'], ['simple', '簡潔標題']], () => isPrimary()],
-                ['cover', '封面', 'switch', '單獨一頁，有題卷說明和注意事項', () => !isPrimary()],
+                ['cover', '封面', 'switch', '單獨一頁，有題卷說明和注意事項', () => !isPrimary() && layoutNow().orient === 'portrait'],
                 ['show_name', '姓名欄', 'switch'],
                 ['show_class', '年班座號欄', 'switch'],
                 ['show_score', '得分欄', 'switch'],
-                ['show_date', '出卷日期', 'switch']
+                ['show_date', '出卷日期', 'switch'],
+                ['grade_box', '級距表', 'switch', '各分數級距的人數，附家長簽章欄']
+            ]],
+            ['頁碼', [
+                ['page_pos', '位置', 'seg', [['top', '頁首'], ['center', '頁尾中間'], ['corner', '頁尾外側'], ['none', '不印']]],
+                ['page_style', '樣式', 'seg', [['plain', '1'], ['total', '1/4'], ['word', '第 1 頁'], ['full', '第 1 頁，共 4 頁']], () => layoutNow().page_pos !== 'none'],
+                ['page_start', '從第幾頁開始', 'number', [1, 500], () => layoutNow().page_pos !== 'none']
             ]],
             ['題目排列', [
                 ['arrange', '大題', 'cards', [['type', '依題型分大題'], ['mixed', '不分大題']], () => setup.plan.mode === 'quick'],
-                ['sequence', '題目順序', 'seg', [['random', '隨機'], ['chapter', '照章節順序']]],
+                ['sequence', '題目順序', 'seg', [['random', '隨機'], ['chapter', '照章節'], ['level', '由易到難']]],
                 ['numbering', '題號', 'seg', [['continue', '整份連續'], ['restart', '每大題重編']]],
                 ['option_label', '選項代號', 'seg', [['auto', '自動'], ['1', '(1)'], ['c', '①'], ['A', '(A)']]],
+                ['option_layout', '選項排列', 'seg', [['auto', '自動對齊'], ['stack', '每個一行']]],
                 ['zhuyin', '注音', 'seg', [['auto', '三年級以下'], ['all', '全部加'], ['off', '不加']], () => isPrimary()],
                 ['picture', '圖片大小', 'seg', [[0.8, '小'], [1, '標準'], [1.2, '大'], [1.4, '特大']]],
                 ['score_inline', '每一題後面都標分數', 'switch', '例如「(4 分)」', () => setup.plan.show]
@@ -858,15 +884,21 @@
             ['作答空間', [
                 ['work_style', '樣式', 'cards', [['blank', '空白'], ['lines', '橫線'], ['grid', '方格']]],
                 ['space', '高度', 'space'],
-                ['pairs', '短的計算題兩題排一列', 'switch', '', () => isPrimary()]
+                ['pairs', '短的計算題兩題排一列', 'switch', '', () => isPrimary()],
+                ['answer_sheet', '附空白答案卷', 'switch', '放在測驗卷最後面']
             ]]
         ];
         const OPTIONS_ANSWER = [
             ['', [
                 ['answer', '解答卷內容', 'cards', [['filled', '原卷填上答案', '附詳解'], ['detail', '逐題詳解', '不重印題目'], ['key', '只要簡答', '方便改考卷']]],
                 ['answer_key', '最前面加一頁簡答', 'switch', '', () => layoutNow().answer !== 'key'],
-                ['answer_color', '顏色', 'seg', [['color', '答案紅、詳解桃紅'], ['black', '全部黑色']]],
-                ['answer_source', '印出處和題目編號', 'switch', '回報題目有誤時會用到', () => layoutNow().answer !== 'key']
+                ['answer_color', '顏色', 'seg', [['color', '答案深藍、詳解桃紅'], ['black', '全部黑色']]],
+                ['tag_break', '「答案」「詳解」後面換行', 'switch', '關掉就接著寫在同一行', () => layoutNow().answer === 'filled' || (isPrimary() && layoutNow().answer !== 'key')],
+                ['answer_source', '印出處和題目編號', 'switch', '回報題目有誤時會用到', () => layoutNow().answer !== 'key'],
+                ['answer_attr', '每題印出命題屬性', 'switch', '難易度、認知向度、課綱代碼', () => layoutNow().answer !== 'key'],
+                ['spec', '命題分析', 'cards', [['off', '不附'], ['table', '雙向細目表', '放在最後面'], ['full', '細目表＋屬性', '再加逐題屬性']]],
+                ['spec_row', '細目表的縱軸', 'seg', [['章節', '教材單元'], ['知識點', '知識點'], ['學習內容', '課綱學習內容']], () => layoutNow().spec !== 'off'],
+                ['spec_col', '細目表的橫軸', 'seg', [['認知向度', '認知向度'], ['知識向度', '知識向度'], ['難易度', '難易度']], () => layoutNow().spec !== 'off']
             ]]
         ];
         const openGroups = new Set(['紙張與文字']); // 展開中的設定
@@ -880,21 +912,26 @@
                     if (kind === 'text') return `<div class="opt-row"><label class="opt-name" for="opt-${key}">${name}</label><input type="text" id="opt-${key}" data-opt="${key}" maxlength="${more}" placeholder="${extra}" value="${escapeText(L[key])}"></div>`;
                     if (kind === 'space') return `<div class="opt-row"><span class="opt-name">每題留多高</span><div class="sec-more" style="grid-template-columns: repeat(2, 1fr);">${SPACE_TYPES.map(t =>
                         `<label>${TYPE_NAMES[t]}<select data-space="${t}" style="margin-top: 4px;">${SPACE_STEPS.map(n => `<option value="${n}"${n === L.space[t] ? ' selected' : ''}>${n ? n + ' 公分' : '不留'}</option>`).join('')}</select></label>`).join('')}</div></div>`;
+                    if (kind === 'number') return `<div class="opt-row"><label class="opt-name" for="opt-${key}">${name}</label><input type="number" inputmode="numeric" id="opt-${key}" data-number="${key}" min="${extra[0]}" max="${extra[1]}" value="${L[key]}" style="max-width: 120px;"></div>`;
+                    if (key === 'columns') extra = extra.filter(([n]) => n >= columnRange(L)[0] && n <= columnRange(L)[1]);
+                    if (key.startsWith('spec_')) extra = extra.filter(([v]) => globalQuestions.some(q => q[v]));
                     const buttons = extra.map(([value, label, small]) => {
                         const on = L[key] === value, attr = `type="button" data-set="${key}" data-value='${JSON.stringify(value)}' aria-pressed="${on}"`;
                         return kind === 'cards' ? `<button ${attr} class="card-opt${on ? ' on' : ''}">${icon(key, value)}<span>${label}</span>${small ? `<small>${small}</small>` : ''}</button>` : `<button ${attr} class="${on ? 'on' : ''}">${label}</button>`;
                     }).join('');
-                    return `<div class="opt-row"><span class="opt-name">${name}</span><div class="${kind === 'cards' ? 'cards' + (extra.length === 2 ? ' c2' : '') : 'seg'}">${buttons}</div></div>`;
+                    return `<div class="opt-row"><span class="opt-name">${name}</span><div class="${kind === 'cards' ? 'cards' + (extra.length === 2 ? ' c2' : extra.length === 4 ? ' c4' : '') : 'seg'}">${buttons}</div></div>`;
                 }).join('');
                 if (!title) return `<div class="opt-group">${rows}</div>`;
                 // 收合時，右邊顯示目前選了什麼
                 const now = items.filter(x => typeof x[x.length - 1] !== 'function' || x[x.length - 1]()).map(([key, name, kind, extra]) =>
-                    Array.isArray(extra) ? (extra.find(c => c[0] === L[key]) || ['', ''])[1] : kind === 'text' ? L[key] : kind === 'switch' && L[key] ? name : '').filter(Boolean).slice(0, 5).join('、');
+                    kind === 'number' ? (L[key] > 1 ? `從 ${L[key]} 開始` : '') : Array.isArray(extra) ? (extra.find(c => c[0] === L[key]) || ['', ''])[1] : kind === 'text' ? L[key] : kind === 'switch' && L[key] ? name : '').filter(Boolean).slice(0, 5).join('、');
                 return `<details class="opt-group" data-group="${title}"${openGroups.has(title) ? ' open' : ''}><summary><b>${title}</b><span>${escapeText(now)}</span></summary>${rows}</details>`;
             }).join('');
         }
         function setOption(key, value) {
+            const before = columnRange(setup.layout).join();
             setup.layout[key] = value;
+            if (columnRange(setup.layout).join() !== before) setup.layout.columns = null; // 換了紙張或方向，欄數改用建議值
             setup.preset = 'custom';
             saveSetup();
         }
@@ -907,6 +944,7 @@
         function onOptionInput(e) {
             const t = e.target;
             if (t.dataset.space) { setup.layout.space = { ...setup.layout.space, [t.dataset.space]: Number(t.value) }; setup.preset = 'custom'; saveSetup(); }
+            else if (t.dataset.number) setOption(t.dataset.number, Math.round(limit(t.value, Number(t.min), Number(t.max), 1)));
             else if (t.dataset.opt) setOption(t.dataset.opt, t.type === 'checkbox' ? t.checked : t.value);
             else return;
             if (step === 3) renderPresets();
@@ -915,9 +953,9 @@
         }
 
         function usePreset(name) {
-            const { title, subtitle } = setup.layout; // 自己打的標題保留
+            const { school, title, subtitle } = setup.layout; // 自己打的標題保留
             const base = copy(LAYOUT_DEFAULT), extra = copy(PRESETS[name]);
-            setup.layout = { ...base, ...extra, space: { ...base.space, ...extra.space }, title, subtitle };
+            setup.layout = { ...base, ...extra, space: { ...base.space, ...extra.space }, school, title, subtitle };
             setup.preset = name;
             saveSetup(); renderAll();
         }
@@ -966,21 +1004,25 @@
         const rows = (x1, x2, y, n, gap = 6) => Array.from({ length: n }, (_, i) => rule(x1, y + i * gap, i % 3 === 2 ? x2 - (x2 - x1) * 0.3 : x2, THIN)).join('');
         const word = (x, y, t, size = 8) => `<text x="${x}" y="${y}" font-size="${size}" fill="currentColor" stroke="none" font-family="sans-serif">${t}</text>`;
         const SHEET = page(10, 4, 36, 48);
-        function icon(kind, value) {
+        function icon(kind, value, upright = false) {
             if (kind === 'quick') return svg('<path d="M31 5L14 31h12l-3 20 19-28H29z"/>');
             if (kind === 'custom') return svg(page(8, 6, 40, 12) + page(8, 22, 40, 12) + page(8, 38, 40, 12) + rule(13, 12, 28) + rule(13, 28, 34) + rule(13, 44, 25));
-            if (kind === 'paper') { const [w, h] = { A4: [30, 42], B4: [36, 50], B5: [25, 36] }[value], x = (56 - w) / 2, y = (56 - h) / 2; return svg(page(x, y, w, h) + rows(x + 5, x + w - 5, y + 8, Math.floor((h - 12) / 6))); }
+            if (kind === 'paper') { const [w, h] = { A4: [26, 37], A3: [37, 52], B4: [32, 45], B5: [22, 32] }[value], x = (56 - w) / 2, y = (56 - h) / 2; return svg(page(x, y, w, h) + word(28 - 6.5, 31, value, 11)); }
+            if (kind === 'orient') return svg(value === 'portrait' ? page(13, 6, 30, 44) + rows(18, 38, 14, 6) : page(4, 12, 48, 32) + rows(10, 46, 20, 4));
+            if (kind === 'spec') return svg(value === 'off' ? page(10, 4, 36, 48) + '<path d="M20 20L36 36M36 20L20 36"/>' : page(6, 10, 44, value === 'full' ? 22 : 36) + '<path d="M6 18H50M20 10V' + (value === 'full' ? 32 : 46) + 'M30 10V' + (value === 'full' ? 32 : 46) + 'M40 10V' + (value === 'full' ? 32 : 46) + (value === 'full' ? 'M6 25H50' : 'M6 27H50M6 36H50') + '"/>' + (value === 'full' ? rows(8, 48, 39, 3, 5) : ''))
+            if (kind === 'columns' && !upright && layoutNow().orient === 'landscape') return svg(page(1, 9, 54, 38) + Array.from({ length: value }, (_, i) => rows(5 + i * 50 / value, 1 + (i + 1) * 50 / value, 17, 5) + (i ? `<path d="M${3 + i * 50 / value} 13V43" stroke-dasharray="1 3"/>` : '')).join(''));
+            if (kind === 'columns' && value === 3) return svg(SHEET + rows(13, 19, 12, 7) + rows(25, 31, 12, 7) + rows(37, 43, 12, 7) + '<path d="M22 10V47M34 10V47" stroke-dasharray="1 3"/>');
             if (kind === 'columns') return svg(SHEET + (value === 1 ? rows(15, 41, 12, 7) : rows(14, 25, 12, 7) + rows(31, 42, 12, 7) + '<path d="M28 10V47" stroke-dasharray="1 3"/>'));
             if (kind === 'header') return svg(SHEET + (value === 'band' ? '<rect x="13" y="8" width="30" height="10" rx="2" fill="currentColor" opacity=".55" stroke="none"/>' : rule(20, 10, 36) + rule(14, 17, 42)) + rows(15, 41, 25, 4));
             if (kind === 'arrange') return svg(SHEET + (value === 'type' ? word(13, 15, '一') + rows(23, 41, 12, 2) + word(13, 29, '二') + rows(23, 41, 26, 2) + word(13, 43, '三') + rows(23, 41, 40, 2) : [0, 1, 2, 3].map(i => word(13, 15 + i * 10, i + 1 + '.') + rows(23, 41, 12 + i * 10, 1)).join('')));
             if (kind === 'work_style') return svg(rule(8, 10, 48) + rule(8, 16, 34) + (value === 'lines' ? [28, 37, 46].map(y => rule(8, y, 48, THIN)).join('') : value === 'grid' ? [24, 32, 40, 48].map(y => rule(8, y, 48, THIN)).join('') + [8, 16, 24, 32, 40, 48].map(x => `<path d="M${x} 24V48" ${THIN}/>`).join('') : '<rect x="8" y="23" width="40" height="25" stroke-dasharray="2 3" stroke-width="1" opacity=".5"/>'));
             if (kind === 'answer') return svg(SHEET + (value === 'filled' ? word(12, 16, '(3)') + rows(27, 41, 13, 2) + `<path d="M15 27H41M15 32H36" stroke-width="2.4"/>` + word(12, 44, '(1)') + rows(27, 41, 41, 2) : value === 'detail' ? [0, 1, 2].map(i => word(13, 16 + i * 13, i + 1 + '.') + rule(23, 13 + i * 13, 29, 'stroke-width="2.4"') + rows(23, 41, 18 + i * 13, 1)).join('') : [0, 1, 2, 3].map(i => word(13, 16 + i * 10, i + 1 + '.') + rule(21, 13 + i * 10, 26, 'stroke-width="2.4"') + word(29, 16 + i * 10, i + 5 + '.') + rule(37, 13 + i * 10, 42, 'stroke-width="2.4"')).join('')));
-            if (kind === 'preset') return { standard: icon('columns', 2), compact: svg(SHEET + rows(14, 26, 9, 11, 3.7) + rows(30, 42, 9, 11, 3.7)), large: svg(SHEET + [14, 24, 34, 44].map((y, i) => rule(15, y, i % 2 ? 34 : 41, 'stroke-width="3"')).join('')), teacher: icon('answer', 'filled') }[value];
+            if (kind === 'preset') return { standard: icon('columns', 2, true), compact: svg(SHEET + rows(14, 26, 9, 11, 3.7) + rows(30, 42, 9, 11, 3.7)), large: svg(SHEET + [14, 24, 34, 44].map((y, i) => rule(15, y, i % 2 ? 34 : 41, 'stroke-width="3"')).join('')), teacher: icon('answer', 'filled') }[value];
             return '';
         }
 
         // ---------- 示意圖：依照目前的設定畫出第一頁大概的樣子 ----------
-        const PAPER_SIZE = { A4: [210, 297], B4: [257, 364], B5: [182, 257] };
+        const PAPER_SIZE = { A4: [210, 297], A3: [297, 420], B4: [257, 364], B5: [182, 257] };
         function previewItems(counts) {
             const P = setup.plan, make = (type, n, points, title) => ({ type, n: Math.min(n, 30), points, title: title || (type === '不限' ? '綜合題' : TYPE_NAMES[type]) });
             if (P.mode === 'custom') return P.sections.filter(s => s.n > 0).map(s => make(s.type, s.n, s.points, s.title));
@@ -989,9 +1031,9 @@
             return have.map(t => make(t, Math.max(1, Math.round(P.count * counts[t].all / all)), each));
         }
         function paperSvg(answer) {
-            const L = layoutNow(), [W, H] = PAPER_SIZE[L.paper], primary = isPrimary();
+            const L = layoutNow(), [W, H] = L.orient === 'landscape' ? [...PAPER_SIZE[L.paper]].reverse() : PAPER_SIZE[L.paper], primary = isPrimary();
             const main = !primary ? '#222' : L.theme === 'gray' ? '#444' : '#1F7A6D', soft = !primary ? '#fff' : L.theme === 'gray' ? '#eee' : '#E3F1EE';
-            const red = L.answer_color === 'black' ? '#111' : '#D2402B', blue = L.answer_color === 'black' ? '#444' : '#D81B72';
+            const ansColor = L.answer_color === 'black' ? '#111' : '#1F3F8F', solColor = L.answer_color === 'black' ? '#444' : '#D81B72';
             const size = { s: 3.7, m: 4.2, l: 4.9, xl: 5.6 }[L.font] * (primary ? 1 : 1.08), gap = size * { tight: 1.45, normal: 1.7, loose: 2.05 }[L.line];
             const side = primary ? 14 : 20, inner = W - side * 2;
             let out = '';
@@ -1000,7 +1042,7 @@
             const line = (x1, y1, x2, y2, color = '#999', more = '') => { out += `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${color}" stroke-width=".5" ${more}/>`; };
             const chosen = k => getSelectedValues(k);
             const one = k => chosen(k).length === 1 ? chosen(k)[0] : '';
-            const title = L.title || [subjectNow().replace('_', '') || '國小數學', (one('select-grade') ? one('select-grade') + '年級' : '') + (one('select-semester') ? one('select-semester') + '學期' : ''), one('select-exam')].filter(Boolean).join('　');
+            const title = (L.school ? L.school + '　' : '') + (L.title || [subjectNow().replace('_', '') || '國小數學', (one('select-grade') ? one('select-grade') + '年級' : '') + (one('select-semester') ? one('select-semester') + '學期' : ''), one('select-exam')].filter(Boolean).join('　'));
             const sub = L.subtitle || [chosen('select-version').join('、'), chosen('select-chapter').slice(0, 2).join('、')].filter(Boolean).join('　') || '全範圍隨機抽題';
             const fit = (t, width, s) => Math.min(s, width / Math.max([...t].length, 1));
             const name = answer ? '解答卷' : L.show_name ? '姓名' : '';
@@ -1018,29 +1060,31 @@
             let top = 24;
             if (primary) { bar(side, 13, 28, main, 1.6); bar(W - side - 45, 13, 45, main, 1.6); }
             if (primary && L.header === 'band') {
-                const k = inner / 182, x = v => side + v * k, y = v => 17 + v * k, wide = L.show_score ? 0 : 22;
+                const long = inner > 230 ? inner / 1.12 - 182 : 0; // 紙張比較寬時，標題列加長
+                const k = inner / (182 + long), x = v => side + v * k, y = v => 17 + v * k, wide = long + (L.show_score ? 0 : 22);
                 out += `<rect x="${side}" y="17" width="${inner}" height="${25 * k}" rx="4" fill="${soft}"/><rect x="${x(2)}" y="${y(2)}" width="${21 * k}" height="${21 * k}" rx="4" fill="${main}"/>`;
                 out += `<rect x="${x(25.5)}" y="${y(2)}" width="${(96 + wide) * k}" height="${21 * k}" rx="3" fill="#fff"/><rect x="${x(124 + wide)}" y="${y(2)}" width="${33 * k}" height="${(L.show_class ? 15 : 9) * k}" rx="3" fill="#fff"/>`;
                 text(x(12.5), y(15), one('select-grade') ? one('select-grade') + one('select-semester') : '數學', 7.5 * k, '#fff', 'text-anchor="middle" font-weight="700"');
-                text(x(28), y(11), title, fit(title, 90 * k, 7.5 * k), '#222', 'font-weight="700"');
-                text(x(28), y(19), sub, fit(sub, 90 * k, 4.4 * k), '#777');
-                if (name) text(x(126 + wide), y(8.5), name, 4.6 * k, answer ? red : '#333');
+                text(x(28), y(11), title, fit(title, (90 + long) * k, 7.5 * k), '#222', 'font-weight="700"');
+                text(x(28), y(19), sub, fit(sub, (90 + long) * k, 4.4 * k), '#777');
+                if (name) text(x(126 + wide), y(8.5), name, 4.6 * k, answer ? ansColor : '#333');
                 if (L.show_class) text(x(126 + wide), y(14.6), '　年　班　號', 4.2 * k, '#555');
-                if (L.show_score) out += `<rect x="${x(160)}" y="${y(2)}" width="${20 * k}" height="${21 * k}" rx="3" fill="#fff" stroke="${main}"/><rect x="${x(160)}" y="${y(2)}" width="${20 * k}" height="${5.5 * k}" fill="${main}"/>`;
+                if (L.show_score) out += `<rect x="${x(160 + long)}" y="${y(2)}" width="${20 * k}" height="${21 * k}" rx="3" fill="#fff" stroke="${main}"/><rect x="${x(160 + long)}" y="${y(2)}" width="${20 * k}" height="${5.5 * k}" fill="${main}"/>`;
                 top = 17 + 25 * k + 8;
             } else if (primary || !answer || L.answer === 'filled') {
                 text(W / 2, 26, title, fit(title, inner, 7.5), '#222', 'text-anchor="middle" font-weight="700"');
                 text(W / 2, 32, sub, fit(sub, inner, 4.4), '#777', 'text-anchor="middle"');
-                text(side, 40, [name, L.show_class ? '　年　班　號' : ''].filter(Boolean).join('　'), 4.8, answer ? red : '#333');
+                text(side, 40, [name, L.show_class ? '　年　班　號' : ''].filter(Boolean).join('　'), 4.8, answer ? ansColor : '#333');
                 if (L.show_score) { text(W - side - 30, 40, '得分', 4.8); line(W - side - 18, 41, W - side, 41); }
                 line(side, 43.5, W - side, 43.5, main);
                 top = 52;
             } else { text(W / 2, 28, '詳　解', 9, '#222', 'text-anchor="middle"'); top = 40; }
 
+            if (L.grade_box && !answer) { out += `<rect x="${side}" y="${top - 4}" width="${inner}" height="15" fill="none" stroke="#888" stroke-width=".5"/><path d="M${side} ${top + 1.5}H${W - side}${[1, 2, 3, 4, 5, 6, 7].map(i => `M${side + inner * 0.115 * i} ${top - 4}v15`).join('')}" stroke="#888" stroke-width=".5"/>`; top += 19; }
             const bottom = H - 22, items = previewItems(countTypes(poolNow()));
             const keyPage = answer && L.answer === 'key';
-            const columns = answer && !primary && L.answer === 'detail' ? 2 : keyPage ? 1 : L.columns, space = 9, cw = (inner - space * (columns - 1)) / columns;
-            if (columns === 2) out += `<path d="M${W / 2} ${top - 4}V${bottom}" stroke="${main}" stroke-width=".7" ${primary ? 'stroke-dasharray=".8 1.8" opacity=".6"' : ''}/>`;
+            const columns = answer && !primary && L.answer === 'detail' ? (W > 400 ? 4 : W > 257 || L.orient === 'landscape' ? 3 : 2) : keyPage ? 1 : L.columns, space = 9, cw = (inner - space * (columns - 1)) / columns;
+            for (let i = 1; i < columns; i++) out += `<path d="M${side + i * (cw + space) - space / 2} ${top - 4}V${bottom}" stroke="${main}" stroke-width=".7" ${primary ? 'stroke-dasharray=".8 1.8" opacity=".6"' : ''}/>`;
             let col = 0, y = top, no = 0;
             const x0 = () => side + col * (cw + space);
             const need = h => { if (y + h > bottom) { col++; y = top; } return col < columns; };
@@ -1056,7 +1100,7 @@
                     if (y > bottom - 12) break;
                     out += `<rect x="${side + c * w}" y="${y}" width="${w}" height="6" fill="${soft}" stroke="${main}" stroke-width=".4"/><rect x="${side + c * w}" y="${y + 6}" width="${w}" height="7" fill="none" stroke="${main}" stroke-width=".4"/>`;
                     text(side + c * w + w / 2, y + 4.6, i + 1, 4, '#333', 'text-anchor="middle"');
-                    text(side + c * w + w / 2, y + 11.4, '3142'[i % 4], 4.6, red, 'text-anchor="middle"');
+                    text(side + c * w + w / 2, y + 11.4, '3142'[i % 4], 4.6, ansColor, 'text-anchor="middle"');
                 }
             } else outer: for (const [g, group] of groups.entries()) {
                 if (L.numbering === 'restart') no = 0;
@@ -1078,16 +1122,16 @@
                     if (!need(Math.min(height, bottom - top))) break outer;
                     y += gap;
                     const X = x0();
-                    if (primary && choice && !short) text(X, y, answer ? '( 3 )' : '(　)', size, answer ? red : '#555');
+                    if (primary && choice && !short) text(X, y, answer ? '( 3 )' : '(　)', size, answer ? ansColor : '#555');
                     text(X + left - size * 2, y, `${no}.`, size, main, 'font-weight="700"');
-                    if (short) { bar(X + left, y, 12, red); y += gap; bar(X + left, y, w * 0.9, blue); y += gap; bar(X + left, y, w * 0.6, blue); y += gap * 0.3; continue; }
+                    if (short) { bar(X + left, y, 12, ansColor); y += gap; bar(X + left, y, w * 0.9, solColor); y += gap; bar(X + left, y, w * 0.6, solColor); y += gap * 0.3; continue; }
                     bar(X + left, y, w * lengths[no % 5]);
                     if (L.score_inline && setup.plan.show && item.points) text(X + left + w * 0.62, y + gap, `(${item.points} 分)`, size * 0.8, '#888');
                     y += gap; bar(X + left, y, w * 0.55);
-                    if (!choice && answer) bar(X + left + w * 0.6, y, 14, red);
+                    if (!choice && answer) bar(X + left + w * 0.6, y, 14, ansColor);
                     if (picture) { const pw = Math.min(picture * 1.5, w); out += `<path d="M${X + left + w / 2 - pw / 2} ${y + picture + 2}h${pw}l${-pw * 0.4} ${-picture + 4}z" fill="${soft}" stroke="#777" stroke-width=".6"/>`; y += picture + 2; }
-                    if (item.type === '單選') { y += gap; const n = columns === 2 || size > 5 ? 2 : 4; for (let i = 0; i < n; i++) { text(X + left + i * w / n, y, mark[i], size * 0.9, '#555'); bar(X + left + i * w / n + size * 1.7, y, w / n * 0.35); } }
-                    if (answer) { y += gap; bar(X + left, y, w * 0.95, blue); y += gap * 0.85; bar(X + left, y, w * 0.6, blue); }
+                    if (item.type === '單選') { y += gap; const n = L.option_layout === 'stack' ? 1 : cw < 130 || size > 5 ? 2 : 4; for (let i = 0; i < n; i++) { text(X + left + i * w / n, y, mark[i], size * 0.9, '#555'); bar(X + left + i * w / n + size * 1.7, y, w / n * 0.35); } }
+                    if (answer) { y += gap; bar(X + left, y, w * 0.95, solColor); y += gap * 0.85; bar(X + left, y, w * 0.6, solColor); }
                     else if (area) {
                         const a = Math.min(area, bottom - y - 2);
                         if (L.work_style === 'lines') for (let d = 8.5; d <= a; d += 8.5) line(X + left, y + d, X + cw, y + d);
@@ -1097,13 +1141,35 @@
                     y += gap * 0.45;
                 }
             }
-            text(W - side, H - 10, '蘇昊數理', 5, '#222', 'text-anchor="end" font-weight="700"');
+            const no1 = { plain: `${L.page_start}`, total: `${L.page_start}/${L.page_start + 3}`, word: `第 ${L.page_start} 頁`, full: `第 ${L.page_start} 頁，共 ${L.page_start + 3} 頁` }[L.page_style];
+            const atCorner = L.page_pos === 'corner', logoLeft = !primary || atCorner;
+            text(logoLeft ? side : W - side, H - 10, '蘇昊數理', 5, '#222', `text-anchor="${logoLeft ? 'start' : 'end'}" font-weight="700"`);
+            if (L.page_pos === 'center') text(W / 2, H - 10, no1, 5, main, 'text-anchor="middle" font-weight="700"');
+            if (atCorner) text(W - side, H - 10, no1, 5, main, 'text-anchor="end" font-weight="700"');
+            if (L.page_pos === 'top') text(W - side, primary ? 10 : 14, no1, 5, main, 'text-anchor="end" font-weight="700"');
             return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${answer ? '解答卷' : '測驗卷'}示意圖" font-family="'Noto Serif TC', serif">${out}</svg>`;
         }
+        function specSvg() {
+            const L = layoutNow(), [W, H] = L.orient === 'landscape' ? [...PAPER_SIZE[L.paper]].reverse() : PAPER_SIZE[L.paper], inner = W - 28;
+            const heads = { '認知向度': ['記憶', '了解', '應用', '分析', '評鑑', '創造'], '知識向度': ['事實', '概念', '程序', '後設'], '難易度': ['基礎', '中等', '困難'] }[L.spec_col];
+            const first = inner * 0.3, cw = (inner - first) / (heads.length + 1), rowH = 14, count = Math.min(9, Math.floor((H - 80) / rowH)), y0 = 44;
+            const t = (x, y, s, size, more = '') => `<text x="${x}" y="${y}" font-size="${size}" fill="#222" ${more}>${s}</text>`;
+            let out = t(W / 2, 30, '雙向細目表', 11, 'text-anchor="middle" font-weight="700"') + `<rect x="14" y="${y0}" width="${inner}" height="${rowH}" fill="#E3F1EE"/>`;
+            out += t(17, y0 + 9.5, { '章節': '教材單元', '知識點': '知識點', '學習內容': '學習內容' }[L.spec_row], 6);
+            [...heads, '合計'].forEach((h, i) => { out += t(14 + first + cw * (i + 0.5), y0 + 9.5, h, 6, 'text-anchor="middle"'); });
+            for (let r = 1; r <= count; r++) {
+                out += `<rect x="18" y="${y0 + r * rowH + 6}" width="${first * [0.7, 0.5, 0.8][r % 3]}" height="2.4" rx="1.2" fill="#b9bdb3"/>`;
+                for (let c = 0; c <= heads.length; c++) if (c === heads.length || (r * 7 + c * 5) % 3) out += `<rect x="${14 + first + cw * (c + 0.35)}" y="${y0 + r * rowH + 6}" width="${cw * 0.3}" height="2.4" rx="1.2" fill="#c9ccc4"/>`;
+            }
+            const bottom = y0 + (count + 1) * rowH, xs = [14, ...[...heads, 0, 0].map((_, i) => 14 + first + cw * i)];
+            out += `<path d="${Array.from({ length: count + 2 }, (_, i) => `M14 ${y0 + i * rowH}H${14 + inner}`).join('')}${xs.map(x => `M${x} ${y0}V${bottom}`).join('')}" stroke="#777" stroke-width=".6" fill="none"/>`;
+            return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="雙向細目表示意圖" font-family="'Noto Serif TC', serif">${out}</svg>`;
+        }
         function drawPreview() {
+            document.querySelectorAll('.preview').forEach(x => x.classList.toggle('wide', layoutNow().orient === 'landscape'));
             const show = (answer, name) => `<figure>${paperSvg(answer)}<figcaption>${name}</figcaption></figure>`;
             if (step === 3) document.getElementById('preview-3').innerHTML = show(false, '測驗卷示意') + show(true, '解答卷示意');
-            if (step === 4) document.getElementById('preview-4').innerHTML = show(true, '解答卷示意');
+            if (step === 4) document.getElementById('preview-4').innerHTML = show(true, '解答卷示意') + (layoutNow().spec !== 'off' ? `<figure>${specSvg()}<figcaption>雙向細目表示意</figcaption></figure>` : '');
         }
 
         // ---------- 第 5 步：確認 ----------
@@ -1127,8 +1193,8 @@
             const lines = [
                 ['範圍', `<b>${escapeText(subjectNow())}</b><br>${range.join('<br>') || '全範圍'}<br>可用 ${updateAvailableCount()} 題`, 1],
                 ['題數配分', planText(), 2],
-                ['版面', `${style}版型：${L.paper}、${names('columns')}、${names('font')}字${L.title ? `<br>標題：${escapeText(L.title)}` : ''}`, 3],
-                ['解答卷', pickName(OPTIONS_ANSWER, 'answer', L.answer), 4]
+                ['版面', `${style}版型：${L.paper} ${names('orient')}、${names('columns')}、${names('font')}字${L.title ? `<br>標題：${escapeText(L.title)}` : ''}`, 3],
+                ['解答卷', pickName(OPTIONS_ANSWER, 'answer', L.answer) + (L.spec === 'off' ? '' : `<br>附雙向細目表${L.spec === 'full' ? '、逐題屬性' : ''}`), 4]
             ];
             document.getElementById('check-list').innerHTML = lines.map(([name, html, n]) => `<div><dt>${name}</dt><dd>${html}</dd><button type="button" onclick="goStep(${n})">修改</button></div>`).join('');
         }
@@ -1140,7 +1206,7 @@
                 ? { mode: 'custom', score: P.show ? 'show' : 'hide', sections: P.sections.filter(s => s.n > 0) }
                 : { mode: 'quick', score: P.show ? 'average' : 'hide', full: P.full };
             const layout = { ...setup.layout, preset: setup.preset };
-            ['columns', 'cover', 'answer'].forEach(k => { if (layout[k] === null) delete layout[k]; });
+            ['orient', 'columns', 'cover', 'answer', 'page_pos', 'tag_break'].forEach(k => { if (layout[k] === null) delete layout[k]; });
             return { plan, layout, questionCount: P.mode === 'custom' ? planTotal().count : P.count, compact: setup.preset === 'compact' };
         }
 
