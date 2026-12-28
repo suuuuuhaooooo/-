@@ -323,10 +323,25 @@
         @media (max-width: 350px) { .cards.c4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sec-grid { grid-template-columns: 1fr 1fr; } .sec-grid label:first-child { grid-column: 1 / -1; } }
         @media (max-height: 620px) { .preview svg { height: 120px; } }
         @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+        /* 等待倒數 */
+        #eta {
+            position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); right: 12px; z-index: 10000; pointer-events: none;
+            display: none; flex-direction: column; align-items: flex-end; gap: 2px; padding: 8px 14px;
+            background: #fff; border: 1px solid #dfe5cf; border-radius: 14px; box-shadow: 0 3px 12px rgba(0,0,0,.1);
+        }
+        #eta.on { display: flex; }
+        #eta b { color: var(--dark); font-size: 16px; letter-spacing: .5px; font-variant-numeric: tabular-nums; }
+        #eta span { color: #666; font-size: 11px; }
+        #eta span::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: #4a9d5b; }
+        #eta.slow span::before { background: #e0962a; }
+        #eta.bad span::before { background: #cf3b3b; }
+        #review-bar .sum-box { flex-wrap: wrap; gap: 4px 14px; }
+        #review-bar .sum-box span { white-space: nowrap; }
     </style>
 </head>
 <body oncontextmenu="return false;">
 
+    <div id="eta" role="timer" aria-label="預計剩餘時間"><b id="eta-time"></b><span id="eta-net"></span></div>
     <div id="loading-overlay">
         <div class="spinner"></div>
         <div class="loading-text" id="loading-text">系統初始化中...</div>
@@ -568,13 +583,99 @@
         // ==========================================
         // 0. 連線：後端休眠時要約 1 分鐘才會醒，所以一打開頁面就先叫醒，連不上會自動重試
         // ==========================================
+        // ==========================================
+        // 等待倒數（右上角）：依伺服器是否睡著、網路快慢、這支手機以前花的時間來估
+        // ==========================================
+        const WAIT_KEY = "kkd_wait_v1";
+        const WAIT_DEFAULT = { open: 3, subjects: 4, menu: 8, pick: 3, swap: 1, submit: 2, job: 35, deliver: 2, wake: 55 }; // 還沒有紀錄時先用這組（秒）
+        const server = { up: 0, asking: 0, lag: 0.3, lost: false };
+        const waits = [];
+        let waitTicker = null;
+
+        function waitLog() { try { return JSON.parse(localStorage.getItem(WAIT_KEY)) || {}; } catch (e) { return {}; } }
+        function waitGuess(kind) {
+            const log = (waitLog()[kind] || []).slice().sort((a, b) => a - b);
+            return log.length ? log[Math.floor(log.length / 2)] : WAIT_DEFAULT[kind];
+        }
+        function learnWait(kind, seconds) {
+            if (!(seconds >= 0 && seconds < 600)) return;
+            const log = waitLog();
+            log[kind] = [...(log[kind] || []), Math.round(seconds * 10) / 10].slice(-5);
+            try { localStorage.setItem(WAIT_KEY, JSON.stringify(log)); } catch (e) { }
+        }
+
+        // 所有連到後端的請求都經過這裡，順便知道伺服器醒了沒、網路快不快
+        async function askServer(url, init, quick) {
+            const start = Date.now();
+            if (!server.asking) server.asking = start;
+            try {
+                const res = await fetch(url, init);
+                server.lost = false;
+                if (res.status < 502) { // 502、503、504 是伺服器還在啟動
+                    const now = Date.now();
+                    if (serverAsleep()) { learnWait('wake', (now - server.asking) / 1000); server.woke = now; }
+                    else if (quick) server.lag = server.lag * 0.5 + (now - start) / 1000 * 0.5;
+                    server.up = now;
+                    server.asking = 0;
+                }
+                return res;
+            } catch (e) {
+                if (navigator.onLine === false || start - server.up < 600000) { // 剛才還連得上，現在連不上：是網路斷了，不是伺服器睡著
+                    if (!init || !init.signal || !init.signal.aborted) server.lost = true;
+                    server.asking = 0;
+                }
+                throw e;
+            }
+        }
+        // 問了 6 秒都沒有回音，而且最近 10 分鐘沒有成功連上過，就當作伺服器睡著了
+        const serverAsleep = () => !!server.asking && Date.now() - server.asking > 6000 && server.asking - server.up > 600000;
+        const isOffline = () => navigator.onLine === false || server.lost;
+        const isSlow = () => server.lag > 1.5 || /2g/.test((navigator.connection || {}).effectiveType || '');
+
+        function beginWait(kind, { after = 0, delay = 400, overlay = true } = {}) {
+            const wait = { kind, after, delay, overlay, start: Date.now(), shown: null, target: 0 };
+            waits.push(wait);
+            if (!waitTicker) waitTicker = setInterval(drawWait, 250);
+            return wait;
+        }
+        const waitedSeconds = wait => (Date.now() - Math.max(wait.start, server.woke || 0)) / 1000; // 不算伺服器啟動的時間
+        function endWait(wait, learn) {
+            const i = waits.indexOf(wait);
+            if (i < 0) return;
+            waits.splice(i, 1);
+            if (learn && !(server.asking && serverAsleep())) learnWait(wait.kind, waitedSeconds(wait));
+            drawWait();
+        }
+        function secondsLeft(wait) {
+            if (wait.target) return (wait.target - Date.now()) / 1000;
+            const work = waitGuess(wait.kind) + wait.after + Math.max(0, server.lag - 0.3) * 2;
+            if (wait.kind !== 'open' && serverAsleep()) return Math.max(3, waitGuess('wake') - (Date.now() - server.asking) / 1000) + work;
+            return Math.max(wait.after + 1, work - waitedSeconds(wait));
+        }
+        function drawWait() {
+            const box = document.getElementById('eta'), wait = waits[waits.length - 1];
+            if (!wait) { clearInterval(waitTicker); waitTicker = null; if (box) box.classList.remove('on'); return; }
+            if (!box || Date.now() - wait.start < wait.delay) return;
+            const now = Date.now(), left = Math.max(0.5, secondsLeft(wait)), offline = isOffline(), past = (now - (wait.drawn || now)) / 1000;
+            wait.drawn = now;
+            // 估計有變時不讓數字往回跳：剩得比較久就數慢一點，比較快就數快一點；差太多（例如伺服器睡著了）才直接改
+            if (wait.shown === null || left > wait.shown + 12) wait.shown = left;
+            else if (!offline) wait.shown = Math.max(0, wait.shown - past * Math.min(6, Math.max(0.25, wait.shown / left)));
+            const s = Math.ceil(wait.shown), asleep = wait.kind !== 'open' && !wait.target && serverAsleep();
+            document.getElementById('eta-time').textContent = s <= 2 ? '即將完成' : s < 60 ? `約 ${s} 秒` : `約 ${Math.floor(s / 60)} 分 ${String(s % 60).padStart(2, '0')} 秒`;
+            document.getElementById('eta-net').textContent = offline ? '連線中斷，重試中' : asleep ? '伺服器啟動中' : isSlow() ? '網路較慢' : '連線正常';
+            box.className = 'on ' + (offline ? 'bad' : asleep || isSlow() ? 'slow' : '');
+        }
+        window.addEventListener('online', () => { server.lost = false; });
+        beginWait('open');
+
         async function callServer(path, maxSeconds = 150) {
             const start = Date.now();
             while (true) {
                 try {
                     const controller = new AbortController();
                     const timer = setTimeout(() => controller.abort(), 75000);
-                    const res = await fetch(RENDER_API_BASE + path, { signal: controller.signal });
+                    const res = await askServer(RENDER_API_BASE + path, { signal: controller.signal }, path === '/api/wake');
                     if (res.status === 404) { clearTimeout(timer); return {}; } // 後端還沒更新到這個功能
                     const data = await res.json().finally(() => clearTimeout(timer));
                     if (res.status < 500) return data; // 4xx 是後端明確拒絕，不用重試
@@ -589,17 +690,22 @@
         wakeServer();
 
         // 等待時告訴使用者現在在做什麼，不要只有轉圈圈
-        let waitTimer = null;
-        function startWaiting(mainText, subText) {
+        let waitTimer = null, waitNow = null;
+        function startWaiting(kind, mainText, subText, after = 0) {
             stopWaiting();
-            const start = Date.now();
+            waitNow = beginWait(kind, { after });
             setLoadingState(mainText, subText);
             waitTimer = setInterval(() => {
-                const seconds = Math.round((Date.now() - start) / 1000);
-                if (seconds >= 5) setLoadingState("正在啟動伺服器，請稍候", `一段時間沒有人使用時，需要約 1 分鐘啟動 (已等待 ${seconds} 秒)`);
+                if (serverAsleep()) setLoadingState("正在啟動伺服器，請稍候", "一段時間沒有人使用時，需要約 1 分鐘啟動");
+                else setLoadingState(mainText, subText);
             }, 1000);
         }
-        function stopWaiting() { clearInterval(waitTimer); waitTimer = null; }
+        function stopWaiting(learn) {
+            clearInterval(waitTimer);
+            waitTimer = null;
+            if (waitNow) endWait(waitNow, learn);
+            waitNow = null;
+        }
 
         // 把上次的科目和選單存在手機裡，下次打開不用等伺服器 (只有章節、題型這些標籤，沒有題目)
         const MENU_KEY = "kkd_menu_";
@@ -1277,7 +1383,7 @@
         const reviewReady = () => !!review && review.key === reviewKey();
         async function askReview(body) {
             const url = new URLSearchParams(window.location.search);
-            const res = await fetch(`${RENDER_API_BASE}/api/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: url.get('uid') || '', exp: url.get('exp') || '', sign: url.get('sign') || '', subject: subjectNow(), filters: currentFilters(), ...body }) });
+            const res = await askServer(`${RENDER_API_BASE}/api/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: url.get('uid') || '', exp: url.get('exp') || '', sign: url.get('sign') || '', subject: subjectNow(), name: currentUser.name, filters: currentFilters(), ...body }) });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data.error || '伺服器沒有回應，請再試一次。');
             return data;
@@ -1285,18 +1391,21 @@
         async function pickReview() {
             const { plan, questionCount } = setupPayload(), key = reviewKey(), ticket = ++reviewTicket;
             review = null; reviewState = 'loading'; renderReview();
-            const katex = loadKatex();
+            const katex = loadKatex(), wait = beginWait('pick', { overlay: false });
             try {
                 await wakeServer();
                 const data = await askReview({ action: 'pick', plan, questionCount, level_mix: document.getElementById('select-mix').value, recent_ids: recentQuestions() });
                 await Promise.race([katex, sleep(6000)]);
+                endWait(wait, true);
                 if (ticket !== reviewTicket) return; // 等待時又重抽了
-                review = { key, sections: data.sections, short: data.short || [], swaps: 0, seen: [] };
+                review = { key, sections: data.sections, short: data.short || [], swaps: 0, seen: [], left: data.views_left };
                 reviewState = '';
             } catch (e) {
+                endWait(wait);
                 if (ticket !== reviewTicket) return;
                 reviewState = e.message || '讀取失敗，請再試一次。';
             }
+            endWait(wait);
             renderReview();
             loadPictures();
         }
@@ -1336,7 +1445,7 @@
             if (reviewState || !review) { bar.innerHTML = ''; box.innerHTML = `<div class="filter-card"><p class="warn" style="margin: 0 0 12px;">${escapeText(reviewState || '還沒有抽題。')}</p><button type="button" class="btn-line btn-fill" onclick="pickReview()">再試一次</button></div>`; return; }
             const all = reviewUnits().flatMap(u => u.questions), count = key => k => all.filter(q => q[key] === k).length, level = count('level'), bloom = count('bloom');
             const chips = [...levelNames.filter(level).map(k => `${k} ${level(k)}`), ...['記憶', '了解', '應用', '分析', '評鑑', '創造'].filter(bloom).map(k => `${k} ${bloom(k)}`)];
-            bar.innerHTML = `<div class="sum-box" style="position: static;"><span>共 <b>${all.length}</b> 題</span><span>換過 <b>${review.swaps}</b> 題</span></div><div class="q-chips">${chips.map(c => `<span>${c}</span>`).join('')}</div>`
+            bar.innerHTML = `<div class="sum-box" style="position: static;"><span>共 <b>${all.length}</b> 題</span><span>換過 <b>${review.swaps}</b> 題</span>${Number.isFinite(review.left) ? `<span>今天還能看 <b>${review.left}</b> 題</span>` : ''}</div><div class="q-chips">${chips.map(c => `<span>${c}</span>`).join('')}</div>`
                 + (review.short.length ? `<p class="warn" style="margin: 0 0 8px;">${review.short.map(escapeText).join('<br>')}</p>` : '')
                 + `<div class="q-tools"><label class="switch"><span>顯示答案</span><input type="checkbox" id="show-answers"${showAnswers ? ' checked' : ''}></label><button type="button" class="btn-line small" onclick="repickAll()">全部重抽</button></div>`;
             const restart = layoutNow().numbering === 'restart', names = setup.plan.mode === 'custom' || layoutNow().arrange !== 'mixed';
@@ -1359,14 +1468,18 @@
             const units = review.sections[i].units, old = units[j], mine = review;
             if (old.busy) return;
             old.busy = true; old.error = ''; renderReview();
+            const wait = beginWait('swap', { overlay: false, delay: 1500 }); // 通常 1 秒內換好，比較久才顯示倒數
             try {
-                const { unit } = await askReview({ action: 'swap', id: old.questions[0].id, avoid: [...new Set([...reviewIds(), ...review.seen])] });
+                const { unit, views_left } = await askReview({ action: 'swap', id: old.questions[0].id, avoid: [...new Set([...reviewIds(), ...review.seen])] });
+                endWait(wait, true);
                 if (review !== mine) return;
+                if (views_left !== undefined) review.left = review.left === undefined || views_left === null ? views_left : Math.min(review.left, views_left);
                 const now = reviewIds();
                 if (unit.questions.some(q => now.includes(q.id))) throw new Error('剛好換到重複的題目，請再按一次。'); // 同時換兩題時可能發生
                 review.seen.push(...old.questions.map(q => q.id));
                 unit.before = old; units[j] = unit; review.swaps++;
             } catch (e) { old.error = e.message; }
+            endWait(wait);
             old.busy = false;
             renderReview();
             loadPictures();
@@ -1539,6 +1652,7 @@
                 
                 // 5. 成功驗證與通過時效檢查，載入科目
                 clearTimeout(timeout); // LINE 驗證到這裡已經完成，後面等的是題庫伺服器
+                endWait(waits.find(w => w.kind === 'open'), true);
                 await loadSubjects();
                 hideLoading();
 
@@ -1565,9 +1679,10 @@
                 refresh.catch(e => console.warn(e));
                 return;
             }
-            startWaiting("正在載入科目...", "請稍候");
+            startWaiting("subjects", "正在載入科目...", "請稍候");
             try {
                 await refresh;
+                stopWaiting(true);
             } catch (e) {
                 showError("目前連不上題庫伺服器，請過 1 分鐘再重新開啟。");
             } finally {
@@ -1633,10 +1748,10 @@
                 return;
             }
 
-            startWaiting("正在載入題庫...", `正在準備【${subject}】的選單`);
+            startWaiting("menu", "正在載入題庫...", `正在準備【${subject}】的選單`);
             try {
                 const questions = await request;
-                stopWaiting();
+                stopWaiting(true);
                 if (!stillHere()) return;
                 globalQuestions = questions;
                 bankStatus = "資料庫同步完成";
@@ -1886,10 +2001,8 @@
             const turnstileResponse = cfElement ? cfElement.value : '';
 
             // 頁面放著太久，伺服器可能又睡著了：先確認它醒著，再送出
-            startWaiting("正在登記組卷...", "請稍候");
+            startWaiting("submit", "正在登記組卷...", "請稍候", waitGuess('job') + waitGuess('deliver'));
             await wakeServer();
-            stopWaiting();
-            setLoadingState("正在登記組卷...", "請稍候");
 
             // 將參數包裝進 payload 送給 Python
             const payload = {
@@ -1913,7 +2026,7 @@
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => controller.abort(), 90000); // 伺服器休眠時喚醒約需 1 分鐘
 
-                const res = await fetch(`${RENDER_API_BASE}/generate`, {
+                const res = await askServer(`${RENDER_API_BASE}/generate`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload),
@@ -1927,15 +2040,20 @@
                     showError("伺服器拒絕：" + (data.error || "無回應"));
                     return;
                 }
+                const submitted = waitNow;
+                waitNow = null;       // 同一個倒數接著用，數字才會連續
+                stopWaiting();
                 if (data.queued) {
+                    learnWait('submit', waitedSeconds(submitted));
                     savePendingJob({ id: data.job_id, uid: urlUid, subject: subject });
-                    await waitForJob(data.job_id, urlUid, subject, data);
+                    await waitForJob(data.job_id, urlUid, subject, data, false, submitted);
                 } else if (data.success) {
                     await deliverExam(data, subject); // 後端還沒更新時，照原本的方式處理
                 } else {
                     showError("產出失敗：" + (data.error || "未知錯誤"));
                 }
             } catch (err) {
+                stopWaiting();
                 console.error("錯誤：", err);
                 if (err.name === 'AbortError') {
                     showError("連線逾時：伺服器沒有回應，請再試一次。");
@@ -1980,24 +2098,34 @@
             await waitForJob(job.id, job.uid, job.subject, null, true);
         }
 
+        const STAGE_TEXT = { prepare: '正在抽題、準備附圖', exam: '正在排版測驗卷', exam_up: '正在儲存測驗卷', ans: '正在排版解答卷', ans_up: '正在儲存解答卷，快好了' };
         function showQueueState(state) {
             const minutes = Math.max(1, Math.ceil((state.wait_seconds || 60) / 60));
             if (state.status === 'waiting' && state.ahead > 0) {
-                setLoadingState(`排隊中，前面還有 ${state.ahead} 人`, `預計 ${minutes} 分鐘左右完成，請不要關閉視窗`);
+                setLoadingState(`排隊中，前面還有 ${state.ahead} 人`, 'stage' in state ? "右上角是預計完成的時間，請不要關閉視窗" : `預計 ${minutes} 分鐘左右完成，請不要關閉視窗`);
             } else {
-                setLoadingState("輪到您了，正在組卷...", "產生測驗卷與解答中，請不要關閉視窗");
+                setLoadingState("輪到您了，正在組卷...", `${STAGE_TEXT[state.stage] || '產生測驗卷與解答中'}，請不要關閉視窗`);
             }
         }
+        // 後端回報還要幾秒，再加上查詢間隔、傳到聊天室和網路延遲的時間
+        function aimWait(wait, state) {
+            const key = 'stage' in state ? Date.now() : `${state.status}${state.ahead}`; // 舊版後端每次都回報一樣的秒數，只取第一次
+            if (wait.key === key) return;
+            wait.key = key;
+            wait.target = Date.now() + ((state.wait_seconds || 40) + 1 + waitGuess('deliver') + Math.max(0, server.lag - 0.3) * 2) * 1000;
+        }
 
-        async function waitForJob(jobId, uid, subject, firstState, isResume = false) {
-            if (firstState) showQueueState(firstState);
+        async function waitForJob(jobId, uid, subject, firstState, isResume = false, wait = null) {
+            wait = wait || beginWait('job');
+            const queuedAt = Date.now(), alone = !!firstState && !firstState.ahead;
+            if (firstState) { showQueueState(firstState); aimWait(wait, firstState); }
             let failures = 0;
             while (true) {
-                if (firstState || failures) await sleep(4000);
+                if (firstState || failures) await sleep(wait.target && secondsLeft(wait) < 12 ? 2000 : 4000);
                 firstState = firstState || {};
                 let state = null, status = 0;
                 try {
-                    const res = await fetch(`${RENDER_API_BASE}/api/job?id=${encodeURIComponent(jobId)}&uid=${encodeURIComponent(uid)}`, { cache: 'no-store' });
+                    const res = await askServer(`${RENDER_API_BASE}/api/job?id=${encodeURIComponent(jobId)}&uid=${encodeURIComponent(uid)}`, { cache: 'no-store' }, true);
                     status = res.status;
                     state = await res.json();
                 } catch (e) {
@@ -2021,6 +2149,7 @@
                 failures = 0;
                 if (state.status !== 'done') {
                     showQueueState(state);
+                    aimWait(wait, state);
                     continue;
                 }
                 if (!state.ok) {
@@ -2028,6 +2157,9 @@
                     showError("產出失敗：" + ((state.result && state.result.error) || "未知錯誤"));
                     return;
                 }
+                if (alone) learnWait('job', (Date.now() - queuedAt) / 1000);
+                wait.target = Date.now() + waitGuess('deliver') * 1000;
+                setLoadingState("考卷完成了", "正在傳到聊天室");
                 try {
                     await deliverExam(state.result, subject);
                     savePendingJob(null);
@@ -2087,6 +2219,7 @@
                     console.error("通知發送失敗", e);
                 }
 
+                endOverlayWaits();
                 alert("組卷成功！已自動將考卷與解答傳送到聊天室。");
                 liff.closeWindow();
             } else {
@@ -2104,7 +2237,10 @@
             document.getElementById('loading-subtext').innerText = subText;
         }
 
+        function endOverlayWaits() { waits.filter(w => w.overlay).forEach(w => endWait(w)); }
+
         function hideLoading() {
+            endOverlayWaits();
             document.getElementById('loading-overlay').style.display = 'none';
         }
 
