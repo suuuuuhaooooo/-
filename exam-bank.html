@@ -271,6 +271,41 @@
         .score-tools input { margin-top: 4px; padding: 9px 8px; background-image: none; text-align: center; }
 
         /* 預覽 */
+        .q-title { font-size: 17px; color: var(--dark); margin: 22px 4px 10px; }
+        .q-title small { font-size: 12px; font-weight: 400; color: #888; margin-left: 8px; }
+        .q-card { background: white; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); font-size: 16px; line-height: 1.75; color: #333; }
+        .q-card.busy { opacity: 0.55; }
+        .q-tags, .q-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .q-tags { margin-bottom: 8px; }
+        .q-chips { margin: 10px 0; }
+        .q-tags span, .q-chips span { font-size: 11px; line-height: 1.5; padding: 2px 8px; border-radius: 99px; background: #eef1e6; color: #5c6448; }
+        .q-tags .on { background: var(--dark); color: white; }
+        .q-stem { background: #f6f7f2; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+        .q-row { display: flex; gap: 8px; }
+        .q-row + .q-row { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #ddd; }
+        .q-no { flex: none; color: var(--dark); }
+        .q-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .q-options { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+        .q-options li { display: flex; gap: 8px; }
+        .q-options li > span:first-child { flex: none; color: #777; }
+        .q-options li > span:last-child { min-width: 0; }
+        .q-options li:has(.mfrac) { padding: 5px 0; }
+        .q-answer { margin-top: 8px; color: #1F3F8F; }
+        .q-answer b { font-size: 12px; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; margin-right: 4px; }
+        .q-pic { display: block; text-align: center; margin: 8px 0; }
+        .q-pic img { max-width: 100%; height: auto; }
+        .q-pic.wait { font-size: 12px; color: #999; background: #f6f6f6; border-radius: 8px; padding: 18px 8px; }
+        .q-table { overflow-x: auto; margin: 6px 0; }
+        .q-table table { border-collapse: collapse; margin: 0 auto; font-size: 14px; }
+        .q-table td { border: 1px solid #888; padding: 4px 9px; text-align: center; }
+        .q-blank { display: inline-block; width: 70px; border-bottom: 1px solid #333; text-decoration: none; }
+        .q-box { border: 1px solid #555; padding: 0 5px; }
+        .q-body .katex, .q-stem .katex { font-size: 1.06em; }
+        .q-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+        .q-tools { display: flex; align-items: center; gap: 14px; }
+        .q-tools .switch { flex: 1; border: none; }
+        .q-wait { text-align: center; padding: 34px 20px; }
+        .q-wait .spinner { margin: 0 auto 12px; }
         .preview { position: sticky; top: 118px; z-index: 40; background: #e9ebe3; border-radius: 10px; padding: 10px; margin: 0 0 14px; display: flex; justify-content: center; align-items: flex-end; gap: 14px; }
         .preview figure { margin: 0; text-align: center; }
         .preview svg { display: block; height: 176px; width: auto; background: white; box-shadow: 0 2px 7px rgba(0,0,0,0.18); }
@@ -407,7 +442,7 @@
                     <select id="select-year" onchange="onFilterChange('select-year')" multiple disabled></select>
                 </div>
             </div>
-            <button type="button" class="text-link" id="open-reprint" style="display: none;" onclick="goStep(5, true)">我有試卷編號，要重印同一份考卷</button>
+            <button type="button" class="text-link" id="open-reprint" style="display: none;" onclick="goStep(6, true)">我有試卷編號，要重印同一份考卷</button>
         </section>
 
         <!-- 第 2 步：題數與配分 -->
@@ -460,11 +495,21 @@
             </div>
         </section>
 
-        <!-- 第 3 步：版面 -->
+        <!-- 第 3 步：審題 -->
         <section class="step" data-step="3">
+            <div class="filter-card" style="padding-bottom: 14px;">
+                <h2>第 3 步　審題</h2>
+                <p>系統抽好的題目都在下面，不適合的按「換一題」，會換成同題型、難易度相近的題目。</p>
+                <div id="review-bar"></div>
+            </div>
+            <div id="review-list"></div>
+        </section>
+
+        <!-- 第 4 步：版面 -->
+        <section class="step" data-step="4">
             <div class="preview" id="preview-3"></div>
             <div class="filter-card">
-                <h2>第 3 步　版面配置</h2>
+                <h2>第 4 步　版面配置</h2>
                 <p>先選一個版型，需要時再往下調整細項。上面的示意圖會跟著變。</p>
                 <div class="cards c4" id="preset-cards"></div>
                 <div id="my-presets"></div>
@@ -472,20 +517,20 @@
             </div>
         </section>
 
-        <!-- 第 4 步：解答卷 -->
-        <section class="step" data-step="4">
+        <!-- 第 5 步：解答卷 -->
+        <section class="step" data-step="5">
             <div class="preview" id="preview-4"></div>
             <div class="filter-card">
-                <h2>第 4 步　解答卷</h2>
+                <h2>第 5 步　解答卷</h2>
                 <p>測驗卷和解答卷會分成兩個檔案。</p>
                 <div id="answer-options"></div>
             </div>
         </section>
 
-        <!-- 第 5 步：確認 -->
-        <section class="step" data-step="5">
+        <!-- 第 6 步：確認 -->
+        <section class="step" data-step="6">
             <div class="filter-card" id="confirm-card">
-                <h2>第 5 步　確認並組卷</h2>
+                <h2>第 6 步　確認並組卷</h2>
                 <p>確認沒問題後，完成下面的安全驗證再按「開始雲端組卷」。</p>
                 <dl class="check-list" id="check-list"></dl>
             </div>
@@ -493,7 +538,7 @@
                 <h2>重印考卷</h2>
                 <p>輸入考卷上的「編號」，就能再產生一份題目和順序都相同的考卷。</p>
                 <input type="text" id="input-code" maxlength="12" placeholder="例如 6UCUZVQ" autocomplete="off" aria-label="試卷編號" style="text-transform: uppercase; letter-spacing: 2px;">
-                <label class="switch" style="margin-top: 8px;"><span>沿用原本的版面<small>關掉的話，會改用第 3、4 步目前的設定</small></span><input type="checkbox" id="keep-layout" checked></label>
+                <label class="switch" style="margin-top: 8px;"><span>沿用原本的版面<small>關掉的話，會改用第 4、5 步目前的設定</small></span><input type="checkbox" id="keep-layout" checked></label>
             </div>
             <div class="input-group" style="display: flex; justify-content: center;">
                 <div id="turnstile-box" style="min-height: 65px;"></div>
@@ -573,7 +618,7 @@
         // 五步驟出卷：設定都放在 setup 裡，並記在自己的手機，下次打開就是上次的選擇
         // ==========================================
         const SETUP_KEY = "kkd_setup_v1";
-        const STEPS = ["範圍", "題數配分", "版面", "解答卷", "確認"];
+        const STEPS = ["範圍", "題數配分", "審題", "版面", "解答卷", "確認"];
         const TYPE_NAMES = { '單選': '選擇題', '是非': '是非題', '填空': '填充題', '計算': '計算題', '作圖': '作圖題', '應用': '應用題', '非選': '非選擇題', '題組': '題組題', '不限': '不限題型' };
         const TYPE_WEIGHT = { '單選': 3, '是非': 2, '填空': 4, '計算': 5, '作圖': 5, '應用': 7, '非選': 8, '題組': 5, '不限': 4 };
         const SPACE_TYPES = ['計算', '應用', '作圖', '非選'];
@@ -610,7 +655,7 @@
             plan: { mode: 'quick', count: 20, full: 100, target: 100, show: true, sections: TEMPLATES[0][1].map(s => newSection(...s)) }
         };
         let step = 1, reprinting = false;
-        let features = { layout: true, customize: true, paper_code: false };
+        let features = { layout: true, customize: true, paper_code: false, review: false };
 
         function loadSetup() {
             try {
@@ -655,7 +700,7 @@
 
         // ---------- 步驟列 ----------
         function goStep(n, reprint = false) {
-            n = Math.min(Math.max(n, 1), 5);
+            n = Math.min(Math.max(n, 1), 6);
             if (n > 1 && !reprint && !globalQuestions.length) { alert("請先選擇科目。"); n = 1; }
             if (n > 1 && !reprint && !updateAvailableCount()) { alert("目前的範圍沒有題目，請放寬條件。"); n = 1; }
             if (n > 2 && !reprint && setup.plan.mode === 'custom' && !planTotal().count) { alert("請先設定大題的題數。"); n = 2; }
@@ -673,15 +718,16 @@
             }).join('');
             document.getElementById('btn-prev').style.display = step > 1 ? '' : 'none';
             document.getElementById('btn-prev').onclick = () => goStep(reprinting ? 1 : step - 1);
-            document.getElementById('btn-next').style.display = step < 5 ? '' : 'none';
+            document.getElementById('btn-next').style.display = step < 6 ? '' : 'none';
             document.getElementById('btn-next').disabled = !ready;
         }
         function renderAll() {
             renderSteps();
             if (step === 2) renderPlan();
-            if (step === 3) renderLayout();
-            if (step === 4) renderAnswer();
-            if (step === 5) { renderConfirm(); showTurnstile(); }
+            if (step === 3) openReview();
+            if (step === 4) renderLayout();
+            if (step === 5) renderAnswer();
+            if (step === 6) { renderConfirm(); showTurnstile(); }
         }
 
         // ---------- 第 2 步：題數與配分 ----------
@@ -843,7 +889,7 @@
             saveSetup(); renderSections();
         }
 
-        // ---------- 第 3、4 步：版面選項 ----------
+        // ---------- 第 4、5 步：版面選項 ----------
         // 每一項：[設定名稱, 顯示名稱, 種類, 選項]；cards 有圖示，seg 是一排按鈕，switch 是開關
         const OPTIONS_LAYOUT = [
             ['紙張與文字', [
@@ -947,8 +993,8 @@
             else if (t.dataset.number) setOption(t.dataset.number, Math.round(limit(t.value, Number(t.min), Number(t.max), 1)));
             else if (t.dataset.opt) setOption(t.dataset.opt, t.type === 'checkbox' ? t.checked : t.value);
             else return;
-            if (step === 3) renderPresets();
-            if (step === 4) renderAnswer();
+            if (step === 4) renderPresets();
+            if (step === 5) renderAnswer();
             drawPreview();
         }
 
@@ -992,7 +1038,7 @@
         }
         function renderAnswer() {
             document.getElementById('answer-options').innerHTML = !features.layout ? NOT_READY : features.customize ? optionsHtml(OPTIONS_ANSWER)
-                : '<div class="opt-group"><p style="margin: 0;">解答卷會依您在第 3 步選的版型產生。</p></div>';
+                : '<div class="opt-group"><p style="margin: 0;">解答卷會依您在第 4 步選的版型產生。</p></div>';
             drawPreview();
         }
 
@@ -1168,11 +1214,185 @@
         function drawPreview() {
             document.querySelectorAll('.preview').forEach(x => x.classList.toggle('wide', layoutNow().orient === 'landscape'));
             const show = (answer, name) => `<figure>${paperSvg(answer)}<figcaption>${name}</figcaption></figure>`;
-            if (step === 3) document.getElementById('preview-3').innerHTML = show(false, '測驗卷示意') + show(true, '解答卷示意');
-            if (step === 4) document.getElementById('preview-4').innerHTML = show(true, '解答卷示意') + (layoutNow().spec !== 'off' ? `<figure>${specSvg()}<figcaption>雙向細目表示意</figcaption></figure>` : '');
+            if (step === 4) document.getElementById('preview-3').innerHTML = show(false, '測驗卷示意') + show(true, '解答卷示意');
+            if (step === 5) document.getElementById('preview-4').innerHTML = show(true, '解答卷示意') + (layoutNow().spec !== 'off' ? `<figure>${specSvg()}<figcaption>雙向細目表示意</figcaption></figure>` : '');
         }
 
-        // ---------- 第 5 步：確認 ----------
+        // ---------- 第 3 步：審題與換題 ----------
+        const KATEX = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min';
+        let review = null;          // { key, sections, short, swaps }；key 記住是用哪些條件抽的
+        let reviewState = '';       // loading、錯誤訊息，或空的
+        let showAnswers = false, katexLoading = null, reviewTicket = 0;
+        const reviewPictures = new Map(); // 題目 ID → { src, width }
+
+        function loadKatex() {
+            if (window.katex) return Promise.resolve();
+            katexLoading = katexLoading || new Promise(done => {
+                document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="${KATEX}.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">`);
+                const s = document.createElement('script');
+                Object.assign(s, { src: KATEX + '.js', integrity: 'sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg', crossOrigin: 'anonymous', onload: done, onerror: () => { katexLoading = null; done(); } });
+                document.head.appendChild(s);
+            });
+            return katexLoading;
+        }
+
+        // 把題庫的 LaTeX 文字轉成網頁看得懂的樣子：算式交給 KaTeX，表格、換行、空格自己處理
+        function mathHtml(tex) {
+            tex = tex.replace(/\\hspace\{[^}]*\}/g, '\\qquad\\qquad').replace(/\\allowbreak/g, '');
+            if (window.katex) {
+                try { return window.katex.renderToString('\\displaystyle ' + tex, { throwOnError: true, strict: false, trust: false }); } catch (e) { }
+            }
+            return escapeText(tex.replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, '$1/$2').replace(/\\times/g, '×').replace(/\\div/g, '÷').replace(/\\(Box|square)/g, '□')
+                .replace(/\\angle/g, '∠').replace(/\\q?quad/g, '　').replace(/\^\{?\\circ\}?/g, '°').replace(/\\cdots/g, '…').replace(/\\[a-zA-Z]+/g, '').replace(/[\\{}]/g, ''));
+        }
+        function texHtml(source, picture = '') {
+            const math = [], hold = tex => `\u0001${math.push(tex) - 1}\u0002`;
+            let text = '', now = '', state = '';
+            const s = String(source || '');
+            for (let i = 0; i < s.length; i++) {
+                if (s[i] === '\\') { const two = s.slice(i, i + 2); if (state) now += two; else text += two; i++; }
+                else if (s[i] === '$') {
+                    const two = s[i + 1] === '$';
+                    if (!state) { state = two ? '$$' : '$'; if (two) i++; }
+                    else { if (state === '$$' && two) i++; state = ''; text += hold(now); now = ''; }
+                } else if (state) now += s[i]; else text += s[i];
+            }
+            text += now;
+            text = text.replace(/</g, '\u0003').replace(/>/g, '\u0004').replace(/"/g, '\u0005');
+            text = text.replace(/\\(?:renewcommand|setlength)\{[^{}]*\}\{[^{}]*\}/g, '').replace(/\\(begin|end)\{center\}/g, '').replace(/\\(small|footnotesize|large|normalsize|noindent|centering)\b/g, '');
+            const cell = (html, attr = '') => `<td${attr}>${html.trim()}</td>`;
+            text = text.replace(/\\begin\{tabular\}\{(?:[^{}]|\{[^{}]*\})*\}([\s\S]*?)\\end\{tabular\}/g, (_, body) => '<div class="q-table"><table>' + body.replace(/\\hline|\\cline\{[^}]*\}/g, '').split(/\\\\/).filter(r => r.trim()).map(r =>
+                '<tr>' + r.split(/(?<!\\)&/).map(c => { const m = c.trim().match(/^\\multicolumn\{(\d+)\}\{(?:[^{}]|\{[^{}]*\})*\}\{([\s\S]*)\}$/); return m ? cell(m[2], ` colspan="${m[1]}"`) : cell(c); }).join('') + '</tr>').join('') + '</table></div>');
+            text = text.replace(/\\underline\{\\hspace\{[^}]*\}\}/g, '<u class="q-blank"></u>').replace(/\\hspace\*?\{[^}]*\}/g, '　').replace(/\\[dt]?frac\{[^{}]*\}\{[^{}]*\}/g, m => hold(m))
+                .replace(/\s*(?:\\\\|\\newline|\\par\b)\s*/g, '<br>').replace(/\\qquad/g, '　　').replace(/\\quad/g, '　').replace(/\\times/g, '×').replace(/\\div/g, '÷').replace(/\\angle/g, '∠').replace(/\\bigstar/g, '★')
+                .replace(/\\(Box|square)/g, '□').replace(/\\cdots/g, '…').replace(/\\(textbf|underline|fbox|text)\{([^{}]*)\}/g, (_, k, x) => k === 'underline' ? `<u>${x}</u>` : k === 'fbox' ? `<span class="q-box">${x}</span>` : k === 'textbf' ? `<b>${x}</b>` : x)
+                .replace(/\\([%&#_$])/g, (_, c) => c === '&' ? '&amp;' : c).replace(/\\[a-zA-Z]+/g, '').replace(/[{}]/g, '');
+            const at = /\s*\[IMG(?:=[^\]]*)?\]/;
+            text = at.test(text) ? text.replace(at, () => '\u0006').replace(/\s*\[IMG(?:=[^\]]*)?\]/g, '') : text + '\u0006';
+            text = text.replace(/^(?:\s|<br>)+/, '').replace(/(?:<br>|\s)+(\u0006?)$/, '$1');
+            return text.replace('\u0006', () => picture).replace(/\u0001(\d+)\u0002/g, (_, i) => mathHtml(math[i])).replace(/\u0003/g, '&lt;').replace(/\u0004/g, '&gt;').replace(/\u0005/g, '&quot;');
+        }
+
+        const reviewKey = () => { const { plan, questionCount } = setupPayload(); return JSON.stringify([subjectNow(), currentFilters(), questionCount, document.getElementById('select-mix').value, plan.mode, (plan.sections || []).map(s => [s.type, s.n, s.levels])]); };
+        const reviewReady = () => !!review && review.key === reviewKey();
+        async function askReview(body) {
+            const url = new URLSearchParams(window.location.search);
+            const res = await fetch(`${RENDER_API_BASE}/api/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: url.get('uid') || '', exp: url.get('exp') || '', sign: url.get('sign') || '', subject: subjectNow(), filters: currentFilters(), ...body }) });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || '伺服器沒有回應，請再試一次。');
+            return data;
+        }
+        async function pickReview() {
+            const { plan, questionCount } = setupPayload(), key = reviewKey(), ticket = ++reviewTicket;
+            review = null; reviewState = 'loading'; renderReview();
+            const katex = loadKatex();
+            try {
+                await wakeServer();
+                const data = await askReview({ action: 'pick', plan, questionCount, level_mix: document.getElementById('select-mix').value, recent_ids: recentQuestions() });
+                await Promise.race([katex, sleep(6000)]);
+                if (ticket !== reviewTicket) return; // 等待時又重抽了
+                review = { key, sections: data.sections, short: data.short || [], swaps: 0, seen: [] };
+                reviewState = '';
+            } catch (e) {
+                if (ticket !== reviewTicket) return;
+                reviewState = e.message || '讀取失敗，請再試一次。';
+            }
+            renderReview();
+            loadPictures();
+        }
+        const reviewUnits = () => review ? review.sections.flatMap(s => s.units) : [];
+        const reviewIds = () => reviewUnits().flatMap(u => u.questions.map(q => q.id));
+        async function loadPictures() {
+            const wanted = reviewUnits().flatMap(u => u.questions).filter(q => q.pic && !reviewPictures.has(q.id)).map(q => [q.id, q.pic]);
+            for (let i = 0; i < wanted.length; i += 8) {
+                const part = wanted.slice(i, i + 8);
+                let found = {};
+                try { found = (await askReview({ action: 'pictures', items: part })).pictures; } catch (e) { console.warn(e); }
+                part.forEach(([id]) => { reviewPictures.set(id, found[id] ? { src: found[id][0], width: found[id][1] } : null); });
+                part.forEach(([id]) => document.querySelectorAll(`[data-pic="${CSS.escape(id)}"]`).forEach(el => { el.outerHTML = pictureHtml({ id, pic: 1 }, el.dataset.ratio); }));
+            }
+        }
+        function pictureHtml(q, ratio = '') {
+            if (!q.pic) return '';
+            const got = reviewPictures.get(q.id);
+            if (got === undefined) return `<span class="q-pic wait" data-pic="${escapeText(q.id)}" data-ratio="${ratio}">附圖載入中…</span>`;
+            if (!got) return '<span class="q-pic wait">這一題的附圖目前讀不到</span>';
+            return `<span class="q-pic"><img src="${got.src}" alt="題目附圖" style="width: ${ratio ? Math.round(ratio * 507) : Math.round(got.width * 1.33)}px;"></span>`;
+        }
+        function questionHtml(q, no) {
+            const ratio = (q.text.match(/\[IMG=(0?\.\d+|1(?:\.0+)?)\]/) || ['', ''])[1];
+            const marks = { '1': ['(1)', '(2)', '(3)', '(4)'], c: ['①', '②', '③', '④'], A: ['(A)', '(B)', '(C)', '(D)'] };
+            const style = layoutNow().option_label, mark = marks[style === 'auto' ? (/^[A-D]$/.test(q.answer) || (!isPrimary() && !/^[1-4]$/.test(q.answer)) ? 'A' : '1') : style];
+            const index = '1234'.includes(q.answer) && q.answer.length === 1 ? Number(q.answer) - 1 : 'ABCD'.indexOf(q.answer || '-');
+            const answer = q.type === '單選' && index >= 0 && q.options.length ? mark[index] : texHtml(q.answer || '略');
+            return `<div class="q-row"><b class="q-no">${no}.</b><div class="q-body"><div>${texHtml(q.text, pictureHtml(q, ratio))}</div>`
+                + (q.options.length ? `<ol class="q-options">${q.options.map((o, i) => `<li><span>${mark[i]}</span><span>${texHtml(o)}</span></li>`).join('')}</ol>` : '')
+                + (showAnswers ? `<div class="q-answer"><b>答案</b> ${answer}</div>` : '') + '</div></div>';
+        }
+        function renderReview() {
+            const box = document.getElementById('review-list'), bar = document.getElementById('review-bar');
+            if (!features.review) { bar.innerHTML = ''; box.innerHTML = '<div class="filter-card"><p style="margin: 0;">伺服器更新後就能在這裡審題，目前可以直接按下一步，組卷時會自動抽題。</p></div>'; return; }
+            if (reviewState === 'loading') { bar.innerHTML = ''; box.innerHTML = '<div class="filter-card q-wait"><div class="spinner"></div><p>正在抽題，請稍候…</p></div>'; return; }
+            if (reviewState || !review) { bar.innerHTML = ''; box.innerHTML = `<div class="filter-card"><p class="warn" style="margin: 0 0 12px;">${escapeText(reviewState || '還沒有抽題。')}</p><button type="button" class="btn-line btn-fill" onclick="pickReview()">再試一次</button></div>`; return; }
+            const all = reviewUnits().flatMap(u => u.questions), count = key => k => all.filter(q => q[key] === k).length, level = count('level'), bloom = count('bloom');
+            const chips = [...levelNames.filter(level).map(k => `${k} ${level(k)}`), ...['記憶', '了解', '應用', '分析', '評鑑', '創造'].filter(bloom).map(k => `${k} ${bloom(k)}`)];
+            bar.innerHTML = `<div class="sum-box" style="position: static;"><span>共 <b>${all.length}</b> 題</span><span>換過 <b>${review.swaps}</b> 題</span></div><div class="q-chips">${chips.map(c => `<span>${c}</span>`).join('')}</div>`
+                + (review.short.length ? `<p class="warn" style="margin: 0 0 8px;">${review.short.map(escapeText).join('<br>')}</p>` : '')
+                + `<div class="q-tools"><label class="switch"><span>顯示答案</span><input type="checkbox" id="show-answers"${showAnswers ? ' checked' : ''}></label><button type="button" class="btn-line small" onclick="repickAll()">全部重抽</button></div>`;
+            const restart = layoutNow().numbering === 'restart', names = setup.plan.mode === 'custom' || layoutNow().arrange !== 'mixed';
+            let no = 0;
+            box.innerHTML = review.sections.map((s, i) => {
+                if (restart) no = 0;
+                const total = s.units.reduce((a, u) => a + u.questions.length, 0), points = setup.plan.mode === 'custom' && setup.plan.show ? (setup.plan.sections.filter(x => x.n > 0)[s.index] || {}).points : 0;
+                const custom = setup.plan.mode === 'custom' ? (setup.plan.sections.filter(x => x.n > 0)[s.index] || {}).title : '';
+                return `<h3 class="q-title">${names ? `${'一二三四五六七八九十'[i]}、` : ''}${escapeText(custom || s.name)}<small>共 ${total} 題${points ? `，每題 ${points} 分` : ''}</small></h3>` + s.units.map((u, j) => {
+                    const first = no + 1, body = u.questions.map(q => questionHtml(q, ++no)).join(''), q = u.questions[0];
+                    const tags = [q.level, q.bloom, (q.sub || q.chapter || '').replace(/^[\d.]+\s*/, '')].filter(Boolean).map(t => `<span>${escapeText(t)}</span>`).join('');
+                    return `<article class="q-card${u.busy ? ' busy' : ''}" id="q-${i}-${j}"><div class="q-head"><div class="q-tags">${u.group ? `<span class="on">題組 第 ${first}${no > first ? `～${no}` : ''} 題</span>` : ''}${tags}</div></div>`
+                        + (u.group && u.stem ? `<div class="q-stem">${texHtml(u.stem)}</div>` : '') + body
+                        + (u.error ? `<p class="warn" style="margin: 8px 0 0;">${escapeText(u.error)}</p>` : '')
+                        + `<div class="q-actions">${u.before ? `<button type="button" class="btn-line small" data-undo="${i},${j}">${u.group ? '換回上一組' : '換回上一題'}</button>` : ''}<button type="button" class="btn-line small btn-fill" data-swap="${i},${j}"${u.busy ? ' disabled' : ''}>${u.busy ? '換題中…' : u.group ? '換一組' : '換一題'}</button></div></article>`;
+                }).join('');
+            }).join('');
+        }
+        async function swapUnit(i, j) {
+            const units = review.sections[i].units, old = units[j], mine = review;
+            if (old.busy) return;
+            old.busy = true; old.error = ''; renderReview();
+            try {
+                const { unit } = await askReview({ action: 'swap', id: old.questions[0].id, avoid: [...new Set([...reviewIds(), ...review.seen])] });
+                if (review !== mine) return;
+                const now = reviewIds();
+                if (unit.questions.some(q => now.includes(q.id))) throw new Error('剛好換到重複的題目，請再按一次。'); // 同時換兩題時可能發生
+                review.seen.push(...old.questions.map(q => q.id));
+                unit.before = old; units[j] = unit; review.swaps++;
+            } catch (e) { old.error = e.message; }
+            old.busy = false;
+            renderReview();
+            loadPictures();
+        }
+        function undoSwap(i, j) {
+            const units = review.sections[i].units, before = units[j].before, taken = reviewUnits().filter(u => u !== units[j]).flatMap(u => u.questions.map(q => q.id));
+            if (before.questions.some(q => taken.includes(q.id))) { units[j].error = '原本那一題已經用在別的位置了。'; renderReview(); return; }
+            units[j] = before; review.swaps--;
+            renderReview();
+        }
+        function repickAll() {
+            if (review && review.swaps && !confirm('重抽之後，剛才換過的題目也會一起換掉，要繼續嗎？')) return;
+            pickReview();
+        }
+        function openReview() {
+            if (features.review && !reviewReady() && reviewState !== 'loading') { reviewState = ''; pickReview(); }
+            else renderReview();
+        }
+        // 送給後端的題目清單；條件改過而沒有重新審題時不送，由後端自動抽題
+        function pickedPayload() {
+            if (!reviewReady()) return {};
+            const first = s => s.units.map(u => u.questions[0].id);
+            return { picked: setup.plan.mode === 'custom' ? review.sections.map(s => [s.index, first(s)]) : [[0, review.sections.flatMap(first)]] };
+        }
+
+        // ---------- 第 6 步：確認 ----------
         const pickName = (groups, key, value) => { for (const [, items] of groups) for (const x of items) if (x[0] === key && Array.isArray(x[3])) return (x[3].find(c => c[0] === value) || ['', ''])[1]; return ''; };
         function planText() {
             const P = setup.plan;
@@ -1193,8 +1413,9 @@
             const lines = [
                 ['範圍', `<b>${escapeText(subjectNow())}</b><br>${range.join('<br>') || '全範圍'}<br>可用 ${updateAvailableCount()} 題`, 1],
                 ['題數配分', planText(), 2],
-                ['版面', `${style}版型：${L.paper} ${names('orient')}、${names('columns')}、${names('font')}字${L.title ? `<br>標題：${escapeText(L.title)}` : ''}`, 3],
-                ['解答卷', pickName(OPTIONS_ANSWER, 'answer', L.answer) + (L.spec === 'off' ? '' : `<br>附雙向細目表${L.spec === 'full' ? '、逐題屬性' : ''}`), 4]
+                ...(features.review ? [['審題', reviewReady() ? `已審題，共 ${reviewIds().length} 題${review.swaps ? `，換過 ${review.swaps} 題` : ''}` : '還沒審題，組卷時會自動抽題', 3]] : []),
+                ['版面', `${style}版型：${L.paper} ${names('orient')}、${names('columns')}、${names('font')}字${L.title ? `<br>標題：${escapeText(L.title)}` : ''}`, 4],
+                ['解答卷', pickName(OPTIONS_ANSWER, 'answer', L.answer) + (L.spec === 'off' ? '' : `<br>附雙向細目表${L.spec === 'full' ? '、逐題屬性' : ''}`), 5]
             ];
             document.getElementById('check-list').innerHTML = lines.map(([name, html, n]) => `<div><dt>${name}</dt><dd>${html}</dd><button type="button" onclick="goStep(${n})">修改</button></div>`).join('');
         }
@@ -1226,6 +1447,11 @@
             $('sections').addEventListener('click', onSectionClick);
             $('layout-options').addEventListener('toggle', e => { if (e.target.dataset.group) openGroups[e.target.open ? 'add' : 'delete'](e.target.dataset.group); }, true);
             ['layout-options', 'answer-options'].forEach(id => { $(id).addEventListener('click', onOptionClick); $(id).addEventListener('input', onOptionInput); });
+            $('review-list').addEventListener('click', e => {
+                const b = e.target.closest('button[data-swap], button[data-undo]');
+                if (b) (b.dataset.swap ? swapUnit : undoSwap)(...(b.dataset.swap || b.dataset.undo).split(',').map(Number));
+            });
+            $('review-bar').addEventListener('change', e => { if (e.target.id === 'show-answers') { showAnswers = e.target.checked; renderReview(); } });
             goStep(1);
         });
 
@@ -1642,7 +1868,7 @@
         async function loadFeatures() {
             try {
                 const data = await callServer(`/api/features?uid=${encodeURIComponent(currentUser.uid)}`);
-                features = { layout: !!data.layout, customize: data.customize !== false, paper_code: !!data.paper_code };
+                features = { layout: !!data.layout, customize: data.customize !== false, paper_code: !!data.paper_code, review: !!data.review };
                 document.getElementById('open-reprint').style.display = features.paper_code ? '' : 'none';
                 renderAll();
             } catch (e) { console.warn(e); }
@@ -1670,6 +1896,7 @@
                 subject: subject,
                 name: currentUser.name, 
                 ...setupPayload(),
+                ...(reprintCode ? {} : pickedPayload()),
                 keep_layout: document.getElementById('keep-layout').checked,
                 filters: currentFilters(),
                 level_mix: document.getElementById('select-mix').value,
@@ -1731,10 +1958,10 @@
             } catch (e) { /* 無法使用儲存空間時略過，不影響組卷 */ }
         }
 
-        // 安全驗證要在看得到的地方才會正常載入，所以走到第 5 步才產生
+        // 安全驗證要在看得到的地方才會正常載入，所以走到第 6 步才產生
         let turnstileId = null;
         function showTurnstile() {
-            if (turnstileId !== null || step !== 5) return;
+            if (turnstileId !== null || step !== 6) return;
             if (!window.turnstile) { setTimeout(showTurnstile, 300); return; }
             turnstileId = window.turnstile.render('#turnstile-box', { sitekey: '0x4AAAAAAEfhvS3JAsPN-kkR', theme: 'light' });
         }
