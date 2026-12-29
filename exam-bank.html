@@ -372,6 +372,161 @@
         #eta.bad span::before { background: #cf3b3b; }
         #review-bar .sum-box { flex-wrap: wrap; gap: 4px 14px; }
         #review-bar .sum-box span { white-space: nowrap; }
+
+        /* ==========================================
+           玻璃質感：只有固定在畫面上的元件做即時模糊，
+           會捲動的卡片用半透明疊在固定背景上，手機捲動才不會卡
+           (Safari 的 -webkit-backdrop-filter 不能用變數，所以數值直接寫)
+           ========================================== */
+        :root {
+            --bg: #e6eadc;
+            --glass: rgba(255,255,255,0.56);
+            --glass-strong: rgba(255,255,255,0.74);
+            --rim: rgba(255,255,255,0.85);
+            --glass-shadow: inset 0 1px 0 rgba(255,255,255,0.95), inset 0 -1px 0 rgba(255,255,255,0.35), 0 10px 30px rgba(62,72,42,0.13);
+            --hair: rgba(91,99,72,0.16);
+            --spring: cubic-bezier(0.32, 0.72, 0, 1);
+        }
+        * { -webkit-tap-highlight-color: transparent; }
+        html { background: var(--bg); }
+        body { background: transparent; }
+        body::before {
+            content: ""; position: fixed; inset: -60px 0; z-index: -1; pointer-events: none;
+            background:
+                radial-gradient(60% 34% at 8% 6%, #c5d19f 0%, rgba(197,209,159,0) 100%),
+                radial-gradient(56% 32% at 100% 24%, #f1dcb6 0%, rgba(241,220,182,0) 100%),
+                radial-gradient(70% 36% at 0% 62%, #bfd4cb 0%, rgba(191,212,203,0) 100%),
+                radial-gradient(70% 40% at 100% 96%, #cbd6a4 0%, rgba(203,214,164,0) 100%),
+                linear-gradient(#eef0e6, #e3e8d8);
+        }
+        button { touch-action: manipulation; }
+
+        /* 導覽列、步驟列：浮在內容上的玻璃 */
+        .navbar {
+            top: 8px; left: 12px; right: 12px; width: auto; height: 52px; padding: 0 14px; border-radius: 26px;
+            background: rgba(255,255,255,0.68); border: 1px solid var(--rim); box-shadow: var(--glass-shadow);
+            -webkit-backdrop-filter: blur(18px) saturate(1.7); backdrop-filter: blur(18px) saturate(1.7);
+        }
+        .brand-title img { height: 40px; }
+        .user-badge { color: #4c533b; min-width: 0; }
+        .user-badge span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .user-badge img { border-color: var(--rim); }
+        .container { padding-top: 76px; }
+        .stepbar {
+            top: 66px; gap: 3px; margin: 0 -8px 14px; padding: 4px; border-radius: 25px; background: rgba(255,255,255,0.64); border: 1px solid var(--rim); box-shadow: var(--glass-shadow);
+            -webkit-backdrop-filter: blur(18px) saturate(1.7); backdrop-filter: blur(18px) saturate(1.7);
+        }
+        .stepbar li { transition: flex-grow 0.35s var(--spring); }
+        .stepbar button { border-color: transparent; background: transparent; color: #666d57; transition: background 0.25s, color 0.25s; }
+        .stepbar li.done button { border-color: transparent; }
+        .stepbar li.on button { background: rgba(91,99,72,0.92); border-color: transparent; box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 3px 10px rgba(62,72,42,0.28); }
+        .stepbar li.locked button { border-style: solid; }
+
+        /* 卡片與示意圖 */
+        .filter-card { background: var(--glass); border: 1px solid var(--rim); border-radius: 24px; box-shadow: var(--glass-shadow); }
+        .filter-card p, .card-opt small, .switch small, .field-hint, details.opt-group > summary span, .check-list dt, .sec-note, .chips + .field-hint { color: #666c5a; }
+        .q-card { background: rgba(255,255,255,0.8); border: 1px solid var(--rim); border-radius: 20px; box-shadow: 0 6px 20px rgba(62,72,42,0.09); }
+        .preview {
+            top: 126px; border-radius: 22px; background: rgba(255,255,255,0.46); border: 1px solid var(--rim); box-shadow: var(--glass-shadow);
+            -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6);
+        }
+        .preview svg { border-radius: 3px; }
+        .info-box { background: rgba(238,242,226,0.72); border: 1px solid var(--rim); border-radius: 16px; }
+        .q-stem { background: rgba(236,240,224,0.75); border-radius: 12px; }
+        .opt-group { border-top-color: var(--hair); }
+        .switch, .check-list div { border-bottom-color: var(--hair); }
+
+        /* 輸入框、選單、按鈕 */
+        select, input[type="number"], input[type="text"], .pick {
+            background-color: rgba(255,255,255,0.62); border: 1px solid rgba(91,99,72,0.2); border-radius: 14px; box-shadow: inset 0 1px 2px rgba(62,72,42,0.06);
+        }
+        /* 16px 以上，iPhone 點輸入框時畫面才不會自己放大 */
+        select, input[type="number"], input[type="text"], .pick { font-size: 16px; }
+        .sec-grid select, .sec-grid input, .sec-more input, .sec-more select, .score-tools input { border-radius: 11px; }
+        .pick { min-height: 50px; transition: transform 0.2s var(--spring), background 0.2s; }
+        .pick.chosen { background: rgba(228,235,206,0.85); border-color: rgba(91,99,72,0.5); }
+        .pick:disabled, select:disabled { background: rgba(255,255,255,0.28); color: #7d8370; box-shadow: none; }
+        .pick::after { border-color: #6c735b; }
+        .card-opt, .btn-line, .chips button, .code-row button, .sec-head button { background: rgba(255,255,255,0.55); border-color: rgba(91,99,72,0.2); transition: transform 0.2s var(--spring), background 0.2s, border-color 0.2s; }
+        .card-opt { border-radius: 16px; color: #5f6552; }
+        .card-opt.on { background: rgba(228,235,206,0.9); border-color: var(--dark); box-shadow: inset 0 0 0 1px var(--dark); }
+        .sec { background: rgba(255,255,255,0.42); border: 1px solid var(--rim); border-radius: 18px; }
+        .seg { border: 0; border-radius: 13px; background: rgba(91,99,72,0.13); padding: 3px; gap: 2px; }
+        .seg button { border: 0; border-radius: 10px; background: transparent; color: #565c48; min-height: 38px; transition: background 0.2s, color 0.2s; }
+        .seg button.on { background: white; color: var(--dark); box-shadow: 0 2px 7px rgba(62,72,42,0.2); }
+        .btn-line { border-radius: 22px; border-width: 1px; }
+        .btn-line.small { border-radius: 19px; }
+        .chips button.on { background: var(--dark); border-color: transparent; }
+        .btn-fill, .main-btn { background: rgba(91,99,72,0.92); border: 1px solid rgba(255,255,255,0.35); color: white; box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 5px 16px rgba(62,72,42,0.24); }
+        .main-btn { border-radius: 28px; min-height: 54px; }
+        .btn-fill:disabled, .main-btn:disabled { background: rgba(91,99,72,0.28); color: rgba(255,255,255,0.95); border-color: transparent; box-shadow: none; }
+        .switch input { width: 48px; height: 29px; border: 0; border-radius: 15px; background: rgba(91,99,72,0.28); }
+        .switch input::after { left: 2px; top: 2px; width: 25px; height: 25px; box-shadow: 0 2px 6px rgba(0,0,0,0.22); transition: transform 0.28s var(--spring); }
+        .switch input:checked { background: var(--dark); }
+        .switch input:checked::after { left: 2px; transform: translateX(19px); }
+        .pick:active:not(:disabled), .card-opt:active, .btn-line:active:not(:disabled), .main-btn:active:not(:disabled), .chips button:active { transform: scale(0.97); }
+        .main-btn:hover:not(:disabled) { transform: none; }
+        .sum-box { background: rgba(70,77,54,0.9); border: 1px solid rgba(255,255,255,0.22); border-radius: 18px; }
+        .step-nav {
+            position: sticky; bottom: 10px; z-index: 60; margin: 0 -8px 16px; padding: 6px; border-radius: 29px; background: rgba(255,255,255,0.64); border: 1px solid var(--rim); box-shadow: var(--glass-shadow);
+            -webkit-backdrop-filter: blur(18px) saturate(1.7); backdrop-filter: blur(18px) saturate(1.7);
+        }
+        .step[data-step="6"].on ~ .step-nav { position: static; } /* 不要擋住組卷按鈕 */
+        #plan-sum { bottom: 82px; }
+        .step.on { animation: step-in 0.32s var(--spring); }
+        @keyframes step-in { from { opacity: 0; transform: translateY(10px); } }
+
+        /* 選單面板：從下面滑上來，可以往下拉關閉 */
+        .sheet-back {
+            display: flex; visibility: hidden; background: rgba(40,46,28,0); touch-action: none;
+            transition: background 0.3s, visibility 0s 0.36s;
+        }
+        .sheet-back.on { visibility: visible; background: rgba(40,46,28,0.3); transition: background 0.3s, visibility 0s; }
+        .sheet {
+            max-height: min(76vh, 640px); max-height: min(76dvh, 640px); margin: 0 8px 8px; border-radius: 30px; border: 1px solid var(--rim); background: rgba(250,251,245,0.8);
+            box-shadow: inset 0 1px 0 white, 0 18px 50px rgba(40,46,28,0.32); touch-action: auto; will-change: transform;
+            transform: translate3d(0, calc(100% + 24px), 0); transition: transform 0.36s var(--spring);
+            -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
+        }
+        .sheet-back.on .sheet { transform: translate3d(0, 0, 0); }
+        .sheet.dragging { transition: none; }
+        .sheet-head { position: relative; min-height: 38px; padding: 22px 20px 10px; border-bottom-color: var(--hair); touch-action: none; cursor: grab; }
+        .sheet-head::before { content: ""; position: absolute; top: 8px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: rgba(91,99,72,0.32); }
+        .sheet-head b { font-size: 17px; }
+        .sheet-head small { color: #666c5a; }
+        .sheet-clear { padding: 10px 8px; }
+        .sheet-list button { min-height: 50px; padding: 12px 20px; background: transparent; border-bottom-color: var(--hair); font-size: 16px; transition: background 0.25s; }
+        .sheet-list button:last-child { border-bottom: 0; }
+        .sheet-list button:active { background: rgba(91,99,72,0.12); transition: none; }
+        .sheet-list [aria-checked="true"] { background: rgba(214,224,184,0.55); }
+        .sheet-list i { width: 23px; height: 23px; border-radius: 50%; border-color: rgba(91,99,72,0.45); transition: background 0.18s, border-color 0.18s; }
+        .sheet-list i::after { content: ""; width: 5px; height: 10px; margin-top: -3px; border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0); transition: transform 0.24s var(--spring); }
+        .sheet-list [aria-checked="true"] i::after { transform: rotate(45deg) scale(1); }
+        .sheet-list em { color: #666c5a; }
+        .sheet-foot { padding: 10px 14px 14px; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); border-top-color: var(--hair); }
+        .sheet-foot button { min-height: 48px; border: 1px solid rgba(91,99,72,0.25); border-radius: 24px; background: rgba(255,255,255,0.6); }
+        .sheet-foot button.main { background: rgba(91,99,72,0.94); }
+        .sheet.single .sheet-clear, .sheet.single #sheet-next { display: none; }
+
+        /* 等待畫面、倒數、版權視窗 */
+        #loading-overlay { background: rgba(236,240,226,0.72); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); }
+        .loading-text, .loading-subtext { max-width: 84vw; text-align: center; line-height: 1.7; }
+        .loading-subtext { color: #5f6552; }
+        #eta { background: rgba(255,255,255,0.82); border-color: var(--rim); border-radius: 18px; }
+        #copyright-modal { background: rgba(40,46,28,0.42) !important; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px) !important; }
+        #copyright-modal > div { box-sizing: border-box; width: 88% !important; background: rgba(253,254,250,0.94) !important; border: 1px solid var(--rim) !important; border-radius: 28px !important; padding: 26px !important; box-shadow: 0 20px 50px rgba(40,46,28,0.3) !important; }
+        #copyright-modal button { border-radius: 24px !important; min-height: 48px; }
+        #copyright-modal button:last-child { background: var(--dark) !important; }
+
+        @media (max-height: 620px) { .step-nav { position: static; } #plan-sum { bottom: 8px; } }
+        /* 不支援模糊，或手機設定了「減少透明度」時，改用幾乎不透明的底 */
+        @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+            .navbar, .stepbar, .preview, .step-nav, .sheet { background: rgba(250,251,245,0.97); }
+        }
+        @media (prefers-reduced-transparency: reduce) {
+            .navbar, .stepbar, .preview, .step-nav, .sheet, .filter-card, .q-card, #loading-overlay { background: #fafbf5; -webkit-backdrop-filter: none; backdrop-filter: none; }
+        }
+        @media (prefers-reduced-motion: reduce) { .step.on { animation: none; } }
     </style>
 </head>
 <body oncontextmenu="return false;">
@@ -851,6 +1006,7 @@
 
         // ---------- 步驟列 ----------
         function goStep(n, reprint = false) {
+            flushFilter();
             n = Math.min(Math.max(n, 1), 6);
             if (n > 1 && !reprint && !globalQuestions.length) { alert("請先選擇科目。"); n = 1; }
             if (n > 1 && !reprint && !updateAvailableCount()) { alert("目前的範圍沒有題目，請放寬條件。"); n = 1; }
@@ -1757,6 +1913,7 @@
                 select.appendChild(opt);
             });
             if (subjects.includes(chosen)) select.value = chosen;
+            showPick(SINGLE);
         }
 
         // ==========================================
@@ -1816,6 +1973,7 @@
                 stopWaiting();
                 showError("題庫同步失敗：" + (/拒絕|沒有資料|未提供/.test(error.message) ? error.message : "目前連不上題庫伺服器，請過 1 分鐘再試。"));
                 document.getElementById('select-subject').value = "";
+                showPick(SINGLE);
                 console.error(error);
             }
         }
@@ -1877,11 +2035,13 @@
         }
 
         function rebuildMenus(from) {
+            let pool = globalQuestions; // 每往下一個選單就縮小一次，不用每次都從全部題目重新找
+            const narrow = i => { const chosen = getSelectedValues(FILTERS[i][0]); if (chosen.length) pool = pool.filter(q => matches(q, FILTERS[i][1], chosen)); };
+            for (let i = 0; i < from; i++) narrow(i);
             for (let i = from; i < FILTERS.length; i++) {
                 const [id, key] = FILTERS[i];
-                const above = FILTERS.slice(0, i).map(([aid, akey]) => [akey, getSelectedValues(aid)]);
-                const pool = globalQuestions.filter(q => above.every(([akey, chosen]) => matches(q, akey, chosen)));
                 fillMenu(id, key, pool);
+                narrow(i);
             }
         }
 
@@ -1933,13 +2093,31 @@
             showPick(id);
         }
 
-        // 複選選單：資料仍然放在原本的 <select>，畫面換成自己的按鈕和面板。
+        // 選單：資料仍然放在原本的 <select>，畫面換成自己的按鈕和面板。
         // 手機內建的複選選單，有些 iOS 版本選完不會更新框裡的字，也會跟著深色模式變黑，所以不用。
-        let sheetId = '';
+        let sheetId = '', sheetRows = [];
+        const SINGLE = 'select-subject'; // 只能選一個的選單
         const pickLabel = id => document.getElementById(id).closest('.input-group').querySelector('label').innerText.replace(/\s*\(.*/, '').replace(/^選擇/, '');
+        const calmMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        // 點選時先更新畫面，篩選題庫（一萬多題）等手停下來再算，點起來才不會頓
+        let pendingFilter = '', filterTimer = null;
+        function queueFilter(id, ms = 220) {
+            pendingFilter = id;
+            clearTimeout(filterTimer);
+            filterTimer = setTimeout(flushFilter, ms);
+        }
+        function flushFilter() {
+            clearTimeout(filterTimer);
+            const id = pendingFilter;
+            pendingFilter = '';
+            if (!id) return;
+            onFilterChange(id);
+            if (sheetId) document.getElementById('sheet-next').disabled = !nextPick();
+        }
 
         function makePicks() {
-            FILTERS.forEach(([id]) => {
+            [SINGLE, ...FILTERS.map(f => f[0])].forEach(id => {
                 const select = document.getElementById(id), button = document.createElement('button');
                 button.type = 'button'; button.className = 'pick'; button.id = 'pick-' + id; button.innerHTML = '<span></span>';
                 button.setAttribute('aria-haspopup', 'dialog');
@@ -1948,60 +2126,93 @@
                 select.after(button);
                 showPick(id);
             });
+            makeDraggable();
         }
 
         function showPick(id) {
-            const button = document.getElementById('pick-' + id), select = document.getElementById(id), chosen = getSelectedValues(id);
+            const button = document.getElementById('pick-' + id), select = document.getElementById(id);
             if (!button) return;
-            button.disabled = select.disabled;
+            const chosen = getSelectedValues(id).filter(Boolean), empty = id === SINGLE ? (select.options[0] || {}).innerText || '請選擇科目...' : '不限（全部）';
+            button.disabled = select.disabled || (id === SINGLE && select.options.length < 2);
             button.classList.toggle('chosen', chosen.length > 0);
-            button.firstChild.innerText = chosen.length ? (chosen.length > 1 ? `已選 ${chosen.length} 項：` : '') + chosen.join('、') : (select.disabled ? '尚未開放' : '不限（全部）');
+            button.firstChild.innerText = chosen.length ? (chosen.length > 1 ? `已選 ${chosen.length} 項：` : '') + chosen.join('、') : (select.disabled ? '尚未開放' : empty);
             button.setAttribute('aria-label', pickLabel(id) + '，' + button.firstChild.innerText);
             if (sheetId === id) showSheet();
         }
 
         function openSheet(id) {
+            flushFilter();
+            const sheet = document.querySelector('.sheet'), list = document.getElementById('sheet-list');
+            const switching = !!sheetId, before = sheet.offsetHeight;
             sheetId = id;
-            document.getElementById('sheet').classList.add('on');
-            document.body.classList.add('sheet-open');
+            sheet.classList.toggle('single', id === SINGLE);
             showSheet();
-            document.getElementById('sheet-list').scrollTop = 0;
+            list.scrollTop = 0;
+            sheet.style.transform = '';
+            document.body.classList.add('sheet-open');
+            document.getElementById('sheet').classList.add('on');
+            if (switching && sheet.animate && !calmMotion()) { // 按「下一項」：面板高度和內容平順地換過去
+                const easing = 'cubic-bezier(0.32, 0.72, 0, 1)';
+                sheet.animate([{ height: before + 'px' }, { height: sheet.offsetHeight + 'px' }], { duration: 300, easing });
+                list.animate([{ opacity: 0, transform: 'translateX(28px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing });
+            }
         }
 
         function closeSheet() {
             const id = sheetId;
             sheetId = '';
+            document.querySelector('.sheet').style.transform = '';
             document.getElementById('sheet').classList.remove('on');
             document.body.classList.remove('sheet-open');
+            if (pendingFilter) queueFilter(pendingFilter, 380); // 等面板滑下去再算
             if (id) document.getElementById('pick-' + id).focus({ preventScroll: true });
         }
 
+        // 選項沒變時只改勾選狀態，不重建整份清單
         function showSheet() {
-            const options = [...document.getElementById(sheetId).options], list = document.getElementById('sheet-list'), chosen = options.filter(o => o.selected).length;
+            const options = [...document.getElementById(sheetId).options].filter(o => !o.disabled);
+            if (options.length !== sheetRows.length || options.some((o, i) => o !== sheetRows[i].option)) {
+                const single = sheetId === SINGLE;
+                sheetRows = options.map(option => {
+                    const row = document.createElement('button'), name = document.createElement('span'), count = document.createElement('em');
+                    row.type = 'button';
+                    row.setAttribute('role', single ? 'radio' : 'checkbox');
+                    name.innerText = option.value;
+                    count.innerText = (option.innerText.match(/\((\d+ 題)\)$/) || ['', ''])[1];
+                    row.append(document.createElement('i'), name, count);
+                    row.onclick = () => single ? chooseSubject(option) : toggleOption(option);
+                    return { option, row };
+                });
+                document.getElementById('sheet-list').replaceChildren(...sheetRows.map(r => r.row));
+            }
+            paintSheet();
+        }
+        function paintSheet() {
+            const chosen = sheetRows.filter(r => r.option.selected).length;
+            sheetRows.forEach(({ option, row }) => row.setAttribute('aria-checked', option.selected));
             document.getElementById('sheet-title').innerText = '選擇' + pickLabel(sheetId);
-            document.getElementById('sheet-count').innerText = chosen ? `已選 ${chosen} 項` : '可複選，不選代表全部';
+            document.getElementById('sheet-count').innerText = sheetId === SINGLE ? '點一下就選好' : chosen ? `已選 ${chosen} 項` : '可複選，不選代表全部';
             document.getElementById('sheet-clear').disabled = !chosen;
             document.getElementById('sheet-next').disabled = !nextPick();
-            const keep = list.scrollTop, focused = [...list.children].indexOf(document.activeElement);
-            list.replaceChildren(...options.map((option, i) => {
-                const row = document.createElement('button'), name = document.createElement('span'), count = document.createElement('em');
-                row.type = 'button';
-                row.setAttribute('role', 'checkbox');
-                row.setAttribute('aria-checked', option.selected);
-                name.innerText = option.value;
-                count.innerText = (option.innerText.match(/\((\d+ 題)\)$/) || ['', ''])[1];
-                row.append(document.createElement('i'), name, count);
-                row.onclick = () => { option.selected = !option.selected; onFilterChange(sheetId); showPick(sheetId); };
-                return row;
-            }));
-            list.scrollTop = keep;
-            if (focused >= 0 && list.children[focused]) list.children[focused].focus({ preventScroll: true });
+        }
+
+        function toggleOption(option) {
+            option.selected = !option.selected;
+            showPick(sheetId);
+            queueFilter(sheetId);
+        }
+        function chooseSubject(option) {
+            const changed = !option.selected;
+            option.selected = true;
+            showPick(SINGLE);
+            setTimeout(() => { if (sheetId === SINGLE) closeSheet(); }, 140); // 看得到打勾再收起來
+            if (changed) setTimeout(fetchQuestionBank, 420);
         }
 
         function clearSheet() {
             [...document.getElementById(sheetId).options].forEach(o => { o.selected = false; });
-            onFilterChange(sheetId);
             showPick(sheetId);
+            queueFilter(sheetId, 60);
         }
 
         // 下一個開放中的選單
@@ -2011,10 +2222,49 @@
         }
 
         function nextSheet() {
+            flushFilter(); // 下面的選單要先更新，才知道下一項是哪一個
             const id = nextPick();
             if (!id) return;
-            document.getElementById('pick-' + id).scrollIntoView({ block: 'center' });
+            document.getElementById('pick-' + id).scrollIntoView({ block: 'center', behavior: calmMotion() ? 'auto' : 'smooth' });
             openSheet(id);
+        }
+
+        // 按住面板往下拉就關閉；清單要先捲到最上面才會拉動面板
+        function makeDraggable() {
+            const back = document.getElementById('sheet'), sheet = back.querySelector('.sheet'), list = document.getElementById('sheet-list');
+            let startX = 0, startY = 0, offset = 0, dragging = false, ignore = false, trail = [];
+            back.addEventListener('touchstart', e => {
+                const t = e.touches[0];
+                startX = t.clientX; startY = t.clientY; offset = 0; dragging = false; trail = [];
+                ignore = e.touches.length > 1 || !sheet.contains(e.target);
+            }, { passive: true });
+            back.addEventListener('touchmove', e => {
+                const y = e.touches[0].clientY, inList = list.contains(e.target);
+                if (!dragging) {
+                    if (!inList && e.cancelable) e.preventDefault(); // 後面的頁面不要跟著捲
+                    if (ignore) return;
+                    if (inList && list.scrollTop > 0) { startY = y; startX = e.touches[0].clientX; return; }
+                    if (y - startY < 3 || !e.cancelable || Math.abs(e.touches[0].clientX - startX) > y - startY) return;
+                    dragging = true;
+                    sheet.classList.add('dragging');
+                }
+                e.preventDefault();
+                offset = Math.max(0, y - startY);
+                trail.push([e.timeStamp, y]);
+                if (trail.length > 5) trail.shift();
+                sheet.style.transform = `translate3d(0, ${offset}px, 0)`;
+            }, { passive: false });
+            const release = e => {
+                if (!dragging) return;
+                dragging = false;
+                if (e.cancelable) e.preventDefault(); // 拉完放開不要算成點到選項
+                sheet.classList.remove('dragging');
+                const [t0, y0] = trail[0], [t1, y1] = trail[trail.length - 1], speed = e.timeStamp - t1 > 80 ? 0 : (y1 - y0) / Math.max(1, t1 - t0);
+                if (e.type === 'touchend' && (offset > Math.min(140, sheet.offsetHeight * 0.35) || (speed > 0.5 && offset > 12))) closeSheet();
+                else sheet.style.transform = '';
+            };
+            back.addEventListener('touchend', release);
+            back.addEventListener('touchcancel', release);
         }
 
         document.addEventListener('keydown', event => { if (event.key === 'Escape' && sheetId) closeSheet(); });
