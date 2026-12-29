@@ -558,7 +558,10 @@
         <div style="background: white; padding: 30px; border-radius: 12px; width: 85%; max-width: 400px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); border-top: 6px solid var(--primary); display: flex; flex-direction: column;">
             <h2 style="color: var(--dark); margin-top: 0; font-size: 20px; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 15px;">智慧財產權與免責聲明</h2>
             
-            <div style="font-size: 14px; color: #555; line-height: 1.6; text-align: justify; margin-bottom: 20px; flex-grow: 1; overflow-y: auto; max-height: 50vh;">
+            <div id="copyright-content"
+             style="font-size: 14px; color: #555; line-height: 1.8; text-align: justify;
+                    margin-bottom: 15px; flex-grow: 1; overflow-y: auto;
+                    max-height: 50vh; padding-right: 5px;">
                 <p>歡迎使用「庫口袋 Cool Pocket」雲端組卷系統。在您開始產出考卷前，請詳閱並同意以下聲明：</p>
                 <ol style="padding-left: 20px; margin-bottom: 0;">
                     <li style="margin-bottom: 8px;"><strong>題目來源：</strong>本題庫系統內所收錄之題目，部分為歷年各校公開之考題（含會考、段考等），部分為蘇昊老師及本團隊自行編寫之原創題目。</li>
@@ -568,9 +571,50 @@
                 </ol>
             </div>
             
+            <!-- 閱讀進度提示 -->
+            <div id="copyright-read-status"
+                 style="font-size: 12px; color: #999; text-align: center; margin-bottom: 12px;">
+                請閱讀完整聲明，滑動至最底部後即可勾選同意。
+            </div>
+            
+            <!-- 同意勾選區：預設鎖定 -->
+            <label id="copyright-agree-label"
+                   style="display: flex; align-items: flex-start; gap: 10px;
+                          font-size: 13px; color: #999; line-height: 1.7;
+                          margin-bottom: 18px; cursor: not-allowed;">
+            
+                <input type="checkbox"
+                       id="copyright-agree"
+                       disabled
+                       style="flex: none; width: 18px; height: 18px;
+                              margin-top: 3px; accent-color: var(--dark);">
+            
+                <span>
+                    我已閱讀並理解上述智慧財產權與使用規範，
+                    同意遵守本系統之使用限制及相關條款。
+                </span>
+            </label>
+            
+            <!-- 按鈕區 -->
             <div style="display: flex; gap: 10px;">
-                <button onclick="closeCopyrightModal()" style="flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 8px; background: #fafafa; color: #666; font-weight: bold; cursor: pointer; transition: 0.2s;">取消</button>
-                <button onclick="acceptAndGenerate()" style="flex: 1; padding: 12px; border: none; border-radius: 8px; background: var(--primary); color: white; font-weight: bold; cursor: pointer; transition: 0.2s;">我已詳閱並同意</button>
+            
+                <button onclick="closeCopyrightModal()"
+                        style="flex: 1; padding: 12px; border: 1px solid #ddd;
+                               border-radius: 8px; background: #fafafa;
+                               color: #666; font-weight: bold; cursor: pointer;">
+                    取消
+                </button>
+            
+                <button id="copyright-accept-btn"
+                        onclick="acceptAndGenerate()"
+                        disabled
+                        style="flex: 1; padding: 12px; border: none;
+                               border-radius: 8px; background: #ccc;
+                               color: white; font-weight: bold;
+                               cursor: not-allowed; transition: 0.2s;">
+                    同意並繼續
+                </button>
+            
             </div>
         </div>
     </div>
@@ -2339,17 +2383,98 @@
 
             // 4. 全部檢查通過，顯示版權宣告視窗
             reprintCode = "";
+            initCopyrightAgreement();
             document.getElementById('copyright-modal').style.display = 'flex';
         }
 
+        // ==========================================
+        // 版權聲明：必須閱讀到底並勾選同意
+        // ==========================================
+        
+        function initCopyrightAgreement() {
+        
+            const content = document.getElementById('copyright-content');
+            const checkbox = document.getElementById('copyright-agree');
+            const acceptBtn = document.getElementById('copyright-accept-btn');
+            const status = document.getElementById('copyright-read-status');
+            const agreeLabel = document.getElementById('copyright-agree-label');
+        
+            // 初始狀態：尚未閱讀
+            checkbox.checked = false;
+            checkbox.disabled = true;
+            acceptBtn.disabled = true;
+        
+            status.textContent = '請閱讀完整聲明，滑動至最底部後即可勾選同意。';
+        
+            // 判斷是否已閱讀至底部
+            function checkReadComplete() {
+        
+                const isAtBottom =
+                    content.scrollTop + content.clientHeight >= content.scrollHeight - 5;
+        
+                if (isAtBottom) {
+        
+                    checkbox.disabled = false;
+        
+                    status.textContent = '已閱讀完整聲明，請勾選下方同意條款。';
+                    status.style.color = 'var(--dark)';
+        
+                    agreeLabel.style.color = '#555';
+                    agreeLabel.style.cursor = 'pointer';
+        
+                }
+            }
+        
+            // 使用者捲動聲明內容
+            content.addEventListener('scroll', checkReadComplete);
+        
+            // 開啟時也檢查一次，避免短內容無法捲動
+            setTimeout(checkReadComplete, 100);
+        
+            // 勾選同意後才啟用按鈕
+            checkbox.onchange = function() {
+        
+                if (checkbox.checked && !checkbox.disabled) {
+        
+                    acceptBtn.disabled = false;
+                    acceptBtn.style.background = 'var(--dark)';
+                    acceptBtn.style.cursor = 'pointer';
+        
+                    status.textContent = '已閱讀並同意使用規範，可以繼續組卷。';
+        
+                } else {
+        
+                    acceptBtn.disabled = true;
+                    acceptBtn.style.background = '#ccc';
+                    acceptBtn.style.cursor = 'not-allowed';
+        
+                    status.textContent = '請閱讀完整聲明並勾選同意。';
+        
+                }
+            };
+        
+        }
+        
+        // 關閉聲明
         function closeCopyrightModal() {
             document.getElementById('copyright-modal').style.display = 'none';
         }
-
+        
+        // 開始組卷
         function acceptAndGenerate() {
-            // 5. 使用者同意，關閉視窗並開始組卷
+        
+            const checkbox = document.getElementById('copyright-agree');
+        
+            // 再次驗證，避免直接呼叫函式繞過勾選
+            if (!checkbox.checked || checkbox.disabled) {
+                alert('請先閱讀完整聲明並勾選同意。');
+                return;
+            }
+        
             closeCopyrightModal();
-            triggerRenderCompilation(); 
+        
+            triggerRenderCompilation();
+        
         }
 
         // ==========================================
@@ -2369,6 +2494,7 @@
                 return;
             }
             reprintCode = code;
+            initCopyrightAgreement();
             document.getElementById('copyright-modal').style.display = 'flex';
         }
 
