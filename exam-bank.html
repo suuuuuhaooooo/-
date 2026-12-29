@@ -22,7 +22,9 @@
             font-display: swap; 
         }
         
+        /* 頁面固定用淺色：不寫的話，手機開深色模式時，系統選單會變成黑底 */
         :root { 
+            color-scheme: light;
             --primary: #8e9775; 
             --dark: #5b6348; 
             --bg: #f5f5f5; 
@@ -126,6 +128,39 @@
         select:disabled, input[type="number"]:disabled { background-color: #eee; color: #999; cursor: not-allowed; }
 
         input[type="text"] { background-image: none; }
+
+        /* 可複選的選單：自己畫，每支手機看到的都一樣 */
+        select.has-pick { display: none; }
+        .pick {
+            width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 12px 15px; border: 1px solid #ddd; border-radius: 8px;
+            background: #fafafa; color: #333; font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+        }
+        .pick span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pick::after { content: ""; flex: none; width: 7px; height: 7px; border: solid #888; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+        .pick.chosen { border-color: var(--primary); background: #f3f5ec; font-weight: bold; color: var(--dark); }
+        .pick:disabled { background: #eee; color: #999; cursor: not-allowed; }
+        .sheet-back { position: fixed; inset: 0; z-index: 9000; background: rgba(0,0,0,0.45); display: none; align-items: flex-end; justify-content: center; }
+        .sheet-back.on { display: flex; }
+        .sheet { width: 100%; max-width: 560px; max-height: 72vh; display: flex; flex-direction: column; background: white; border-radius: 16px 16px 0 0; overflow: hidden; }
+        .sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px 10px; border-bottom: 1px solid #e6e8df; }
+        .sheet-head b { font-size: 16px; color: var(--dark); }
+        .sheet-head small { display: block; font-size: 12px; color: #777; font-weight: normal; margin-top: 2px; }
+        .sheet button { font: inherit; cursor: pointer; }
+        .sheet-clear { flex: none; border: 0; background: none; color: #a33; font-size: 14px !important; padding: 8px 4px; }
+        .sheet-clear:disabled { color: #bbb; }
+        .sheet-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+        .sheet-list button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 13px 18px; border: 0; border-bottom: 1px solid #f0f0ea; background: white; color: #333; font-size: 15px; text-align: left; line-height: 1.45; }
+        .sheet-list i { flex: none; width: 20px; height: 20px; box-sizing: border-box; border: 1.5px solid #b5b9a8; border-radius: 5px; display: flex; align-items: center; justify-content: center; }
+        .sheet-list span { flex: 1; min-width: 0; }
+        .sheet-list em { flex: none; font-style: normal; font-size: 13px; color: #888; }
+        .sheet-list [aria-checked="true"] { background: #f3f5ec; font-weight: bold; color: var(--dark); }
+        .sheet-list [aria-checked="true"] i { background: var(--dark); border-color: var(--dark); }
+        .sheet-list [aria-checked="true"] i::after { content: ""; width: 5px; height: 10px; margin-top: -3px; border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+        .sheet-foot { flex: none; display: flex; gap: 10px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #e6e8df; }
+        .sheet-foot button { flex: 1; padding: 12px; border-radius: 8px; font-size: 15px; border: 1px solid var(--dark); background: white; color: var(--dark); }
+        .sheet-foot button.main { background: var(--dark); color: white; }
+        .sheet-foot button:disabled { opacity: 0.4; }
+        body.sheet-open { overflow: hidden; }
         .field-hint { font-size: 12px; color: #999; margin-top: 5px; line-height: 1.5; }
         .code-row { display: flex; gap: 10px; }
         .code-row input { flex: 1; text-transform: uppercase; letter-spacing: 2px; }
@@ -346,6 +381,14 @@
         <div class="spinner"></div>
         <div class="loading-text" id="loading-text">系統初始化中...</div>
         <div class="loading-subtext" id="loading-subtext">正在驗證您的 LINE 帳號</div>
+    </div>
+    <!-- 複選選單的面板 -->
+    <div class="sheet-back" id="sheet" onclick="if (event.target === this) closeSheet()">
+        <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+            <div class="sheet-head"><b><span id="sheet-title"></span><small id="sheet-count"></small></b><button type="button" class="sheet-clear" id="sheet-clear" onclick="clearSheet()">全部清除</button></div>
+            <div class="sheet-list" id="sheet-list"></div>
+            <div class="sheet-foot"><button type="button" id="sheet-next" onclick="nextSheet()">下一項</button><button type="button" class="main" onclick="closeSheet()">完成</button></div>
+        </div>
     </div>
     <!-- 版權宣告視窗 (預設隱藏) -->
     <div id="copyright-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 10001; justify-content: center; align-items: center; backdrop-filter: blur(3px);">
@@ -738,7 +781,7 @@
         };
         const PRESET_NAMES = { standard: ['標準', '一般考卷'], compact: ['省紙', '小字不留空'], large: ['大字', '單欄好閱讀'], teacher: ['教師用', '標配分座號'] };
         const LAYOUT_DEFAULT = {
-            paper: 'A4', orient: null, columns: null, font: 'm', line: 'normal', header: 'band', theme: 'color', cover: null, school: '', title: '', subtitle: '',
+            look: 'booklet', paper: 'A4', orient: null, columns: null, font: 'm', line: 'normal', header: 'band', theme: 'color', cover: null, school: '', title: '', subtitle: '',
             show_name: true, show_class: false, show_score: true, show_date: true,
             arrange: 'type', sequence: 'random', numbering: 'continue', option_label: 'auto', pairs: true, zhuyin: 'auto', picture: 1, score_inline: false,
             option_layout: 'auto', answer_sheet: false, grade_box: false, answer_attr: false, tag_break: null,
@@ -790,8 +833,10 @@
             const L = { ...setup.layout };
             L.orient = L.orient || (L.paper === 'A3' ? 'landscape' : 'portrait');
             const [low, high, usual, junior] = columnRange(L);
-            L.columns = Math.min(Math.max(L.columns || (isPrimary() ? usual : junior), low), high);
-            L.cover = L.orient === 'portrait' && (L.cover === null ? !isPrimary() : L.cover); // 橫式把標題直接放在第一頁上面
+            if (isPrimary()) L.look = 'booklet';
+            const quiz = L.look === 'quiz';
+            L.columns = Math.min(Math.max(L.columns || (isPrimary() ? usual : quiz ? 2 : junior), low), high);
+            L.cover = L.orient === 'portrait' && (L.cover === null ? !isPrimary() && !quiz : L.cover); // 橫式把標題直接放在第一頁上面
             const has = k => globalQuestions.some(q => q[k]); // 題庫還沒有的屬性不能選
             if (L.spec_col === 'auto' || !has(L.spec_col)) L.spec_col = has('認知向度') ? '認知向度' : '難易度';
             if (!has(L.spec_row)) L.spec_row = '章節';
@@ -999,6 +1044,8 @@
         // 每一項：[設定名稱, 顯示名稱, 種類, 選項]；cards 有圖示，seg 是一排按鈕，switch 是開關
         const OPTIONS_LAYOUT = [
             ['紙張與文字', [
+                ['look', '考卷樣式', 'cards', [['booklet', '題本', '會考樣式'], ['quiz', '評量卷', '學校常用']], () => !isPrimary()],
+                ['cover', '封面', 'switch', '關掉就把標題放在第一頁上面', () => !isPrimary() && layoutNow().orient === 'portrait'],
                 ['paper', '紙張', 'cards', [['A4', 'A4'], ['A3', 'A3'], ['B4', 'B4'], ['B5', 'B5']]],
                 ['orient', '方向', 'cards', [['portrait', '直式'], ['landscape', '橫式']]],
                 ['columns', '欄數', 'cards', [[1, '單欄'], [2, '雙欄'], [3, '三欄'], [4, '四欄']]],
@@ -1011,7 +1058,6 @@
                 ['title', '考卷標題', 'text', '留白就用科目、年級和段考', 24],
                 ['subtitle', '副標題', 'text', '留白就用版本和章節', 40],
                 ['header', '標題樣式', 'cards', [['band', '色塊標題'], ['simple', '簡潔標題']], () => isPrimary()],
-                ['cover', '封面', 'switch', '單獨一頁，有題卷說明和注意事項', () => !isPrimary() && layoutNow().orient === 'portrait'],
                 ['show_name', '姓名欄', 'switch'],
                 ['show_class', '年班座號欄', 'switch'],
                 ['show_score', '得分欄', 'switch'],
@@ -1105,9 +1151,9 @@
         }
 
         function usePreset(name) {
-            const { school, title, subtitle } = setup.layout; // 自己打的標題保留
+            const { school, title, subtitle, look } = setup.layout; // 自己打的標題和考卷樣式保留
             const base = copy(LAYOUT_DEFAULT), extra = copy(PRESETS[name]);
-            setup.layout = { ...base, ...extra, space: { ...base.space, ...extra.space }, school, title, subtitle };
+            setup.layout = { ...base, ...extra, space: { ...base.space, ...extra.space }, school, title, subtitle, look };
             setup.preset = name;
             saveSetup(); renderAll();
         }
@@ -1165,6 +1211,7 @@
             if (kind === 'columns' && !upright && layoutNow().orient === 'landscape') return svg(page(1, 9, 54, 38) + Array.from({ length: value }, (_, i) => rows(5 + i * 50 / value, 1 + (i + 1) * 50 / value, 17, 5) + (i ? `<path d="M${3 + i * 50 / value} 13V43" stroke-dasharray="1 3"/>` : '')).join(''));
             if (kind === 'columns' && value === 3) return svg(SHEET + rows(13, 19, 12, 7) + rows(25, 31, 12, 7) + rows(37, 43, 12, 7) + '<path d="M22 10V47M34 10V47" stroke-dasharray="1 3"/>');
             if (kind === 'columns') return svg(SHEET + (value === 1 ? rows(15, 41, 12, 7) : rows(14, 25, 12, 7) + rows(31, 42, 12, 7) + '<path d="M28 10V47" stroke-dasharray="1 3"/>'));
+            if (kind === 'look') return svg(value === 'quiz' ? SHEET + '<rect x="13" y="8" width="30" height="7"/><path d="M31 8V15" stroke-dasharray="1.5 1.5"/>' + rows(14, 25, 21, 5) + rows(31, 42, 21, 5) + '<path d="M28 18V47" stroke-dasharray="1 3"/>' : SHEET + rule(18, 14, 38) + '<rect x="14" y="21" width="28" height="15"/>' + rule(14, 43, 26));
             if (kind === 'header') return svg(SHEET + (value === 'band' ? '<rect x="13" y="8" width="30" height="10" rx="2" fill="currentColor" opacity=".55" stroke="none"/>' : rule(20, 10, 36) + rule(14, 17, 42)) + rows(15, 41, 25, 4));
             if (kind === 'arrange') return svg(SHEET + (value === 'type' ? word(13, 15, '一') + rows(23, 41, 12, 2) + word(13, 29, '二') + rows(23, 41, 26, 2) + word(13, 43, '三') + rows(23, 41, 40, 2) : [0, 1, 2, 3].map(i => word(13, 15 + i * 10, i + 1 + '.') + rows(23, 41, 12 + i * 10, 1)).join('')));
             if (kind === 'work_style') return svg(rule(8, 10, 48) + rule(8, 16, 34) + (value === 'lines' ? [28, 37, 46].map(y => rule(8, y, 48, THIN)).join('') : value === 'grid' ? [24, 32, 40, 48].map(y => rule(8, y, 48, THIN)).join('') + [8, 16, 24, 32, 40, 48].map(x => `<path d="M${x} 24V48" ${THIN}/>`).join('') : '<rect x="8" y="23" width="40" height="25" stroke-dasharray="2 3" stroke-width="1" opacity=".5"/>'));
@@ -1183,11 +1230,11 @@
             return have.map(t => make(t, Math.max(1, Math.round(P.count * counts[t].all / all)), each));
         }
         function paperSvg(answer) {
-            const L = layoutNow(), [W, H] = L.orient === 'landscape' ? [...PAPER_SIZE[L.paper]].reverse() : PAPER_SIZE[L.paper], primary = isPrimary();
+            const L = layoutNow(), [W, H] = L.orient === 'landscape' ? [...PAPER_SIZE[L.paper]].reverse() : PAPER_SIZE[L.paper], primary = isPrimary(), quiz = L.look === 'quiz';
             const main = !primary ? '#222' : L.theme === 'gray' ? '#444' : '#1F7A6D', soft = !primary ? '#fff' : L.theme === 'gray' ? '#eee' : '#E3F1EE';
             const ansColor = L.answer_color === 'black' ? '#111' : '#1F3F8F', solColor = L.answer_color === 'black' ? '#444' : '#D81B72';
-            const size = { s: 3.7, m: 4.2, l: 4.9, xl: 5.6 }[L.font] * (primary ? 1 : 1.08), gap = size * { tight: 1.45, normal: 1.7, loose: 2.05 }[L.line];
-            const side = primary ? 14 : 20, inner = W - side * 2;
+            const size = { s: 3.7, m: 4.2, l: 4.9, xl: 5.6 }[L.font] * (primary ? 1 : quiz ? 0.96 : 1.08), gap = size * { tight: 1.45, normal: 1.7, loose: 2.05 }[L.line];
+            const side = primary || quiz ? 14 : 20, inner = W - side * 2;
             let out = '';
             const text = (x, y, t, s, color = '#333', more = '') => { out += `<text x="${x}" y="${y}" font-size="${s}" fill="${color}" ${more}>${escapeText(t)}</text>`; };
             const bar = (x, y, w, color = '#b9bdb3', h = size * 0.42) => { out += `<rect x="${x}" y="${y - h}" width="${Math.max(w, 1)}" height="${h}" rx="${h / 2}" fill="${color}"/>`; };
@@ -1223,6 +1270,14 @@
                 if (L.show_class) text(x(126 + wide), y(14.6), '　年　班　號', 4.2 * k, '#555');
                 if (L.show_score) out += `<rect x="${x(160 + long)}" y="${y(2)}" width="${20 * k}" height="${21 * k}" rx="3" fill="#fff" stroke="${main}"/><rect x="${x(160 + long)}" y="${y(2)}" width="${20 * k}" height="${5.5 * k}" fill="${main}"/>`;
                 top = 17 + 25 * k + 8;
+            } else if (quiz && (!answer || L.answer === 'filled')) {
+                out += `<rect x="${side}" y="12" width="${inner}" height="13" fill="none" stroke="#222" stroke-width=".7"/><path d="M${side + inner * 0.47} 12v13M${side + inner * 0.52} 12v13M${side + inner * 0.785} 12v13" stroke="#222" stroke-width=".5" stroke-dasharray="1.4 1"/>`;
+                text(side + inner * 0.235, 20.6, title, fit(title, inner * 0.44, 6), '#222', 'text-anchor="middle" font-weight="700"');
+                text(side + inner * 0.495, 17.6, '範', 3.4, '#222', 'text-anchor="middle"'); text(side + inner * 0.495, 22.6, '圍', 3.4, '#222', 'text-anchor="middle"');
+                text(side + inner * 0.652, 19.8, sub, fit(sub, inner * 0.25, 3.8), '#222', 'text-anchor="middle"');
+                const cells = [L.show_class ? '　年　班　號' : '', answer ? '解答卷' : L.show_name ? '姓名' : '', !L.show_class && L.show_score ? '得分' : ''].filter(Boolean);
+                cells.forEach((t, i) => text(side + inner * 0.8, 17.6 + i * 5.2, t, 3.6, answer && t === '解答卷' ? ansColor : '#333'));
+                top = 34;
             } else if (primary || !answer || L.answer === 'filled') {
                 text(W / 2, 26, title, fit(title, inner, 7.5), '#222', 'text-anchor="middle" font-weight="700"');
                 text(W / 2, 32, sub, fit(sub, inner, 4.4), '#777', 'text-anchor="middle"');
@@ -1267,14 +1322,14 @@
                 const list = group.list.length === 1 ? Array(group.list[0].n).fill(group.list[0]) : Array.from({ length: 24 }, (_, i) => group.list[(i * 7) % group.list.length]);
                 for (const item of list) {
                     no++;
-                    const choice = item.type === '單選' || item.type === '是非', left = size * (primary && choice ? 4.5 : 2.1), w = cw - left;
+                    const choice = item.type === '單選' || item.type === '是非', left = size * ((primary || quiz) && choice ? 4.5 : 2.1), w = cw - left;
                     const area = (L.space[item.type] || 0) * 10, picture = no % 4 === 3 ? 20 * L.picture * (columns === 1 ? 1.2 : 1) : 0;
                     const short = answer && L.answer === 'detail';
                     const height = gap * (short ? 3.2 : 2.6 + (item.type === '單選' ? 1 : 0)) + (short ? 0 : picture + (answer ? gap * 2 : area));
                     if (!need(Math.min(height, bottom - top))) break outer;
                     y += gap;
                     const X = x0();
-                    if (primary && choice && !short) text(X, y, answer ? '( 3 )' : '(　)', size, answer ? ansColor : '#555');
+                    if ((primary || quiz) && choice && !short) text(X, y, answer ? '( 3 )' : '(　)', size, answer ? ansColor : '#555');
                     text(X + left - size * 2, y, `${no}.`, size, main, 'font-weight="700"');
                     if (short) { bar(X + left, y, 12, ansColor); y += gap; bar(X + left, y, w * 0.9, solColor); y += gap; bar(X + left, y, w * 0.6, solColor); y += gap * 0.3; continue; }
                     bar(X + left, y, w * lengths[no % 5]);
@@ -1546,6 +1601,7 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             loadSetup();
+            makePicks();
             const $ = id => document.getElementById(id), P = () => setup.plan;
             $('select-template').innerHTML = '<option value="">選一個範本…</option>' + TEMPLATES.map((t, i) => `<option value="${i}">${t[0]}</option>`).join('');
             $('select-template').onchange = e => { if (e.target.value !== '') useTemplate(Number(e.target.value)); e.target.value = ''; };
@@ -1807,6 +1863,7 @@
         }
 
         function initDropdowns() {
+            if (sheetId) closeSheet();
             FILTERS.forEach(([id]) => { document.getElementById(id).innerHTML = ''; });
             rebuildMenus(0);
             updateAvailableCount();
@@ -1873,7 +1930,94 @@
             if (key === '知識點') document.getElementById('group-knowledge').style.display = counts.size ? '' : 'none';
             const hint = document.getElementById({ '章節': 'hint-chapter', '次小節': 'hint-subchapter' }[key]);
             if (hint) hint.innerText = reason;
+            showPick(id);
         }
+
+        // 複選選單：資料仍然放在原本的 <select>，畫面換成自己的按鈕和面板。
+        // 手機內建的複選選單，有些 iOS 版本選完不會更新框裡的字，也會跟著深色模式變黑，所以不用。
+        let sheetId = '';
+        const pickLabel = id => document.getElementById(id).closest('.input-group').querySelector('label').innerText.replace(/\s*\(.*/, '').replace(/^選擇/, '');
+
+        function makePicks() {
+            FILTERS.forEach(([id]) => {
+                const select = document.getElementById(id), button = document.createElement('button');
+                button.type = 'button'; button.className = 'pick'; button.id = 'pick-' + id; button.innerHTML = '<span></span>';
+                button.setAttribute('aria-haspopup', 'dialog');
+                button.onclick = () => openSheet(id);
+                select.classList.add('has-pick');
+                select.after(button);
+                showPick(id);
+            });
+        }
+
+        function showPick(id) {
+            const button = document.getElementById('pick-' + id), select = document.getElementById(id), chosen = getSelectedValues(id);
+            if (!button) return;
+            button.disabled = select.disabled;
+            button.classList.toggle('chosen', chosen.length > 0);
+            button.firstChild.innerText = chosen.length ? (chosen.length > 1 ? `已選 ${chosen.length} 項：` : '') + chosen.join('、') : (select.disabled ? '尚未開放' : '不限（全部）');
+            button.setAttribute('aria-label', pickLabel(id) + '，' + button.firstChild.innerText);
+            if (sheetId === id) showSheet();
+        }
+
+        function openSheet(id) {
+            sheetId = id;
+            document.getElementById('sheet').classList.add('on');
+            document.body.classList.add('sheet-open');
+            showSheet();
+            document.getElementById('sheet-list').scrollTop = 0;
+        }
+
+        function closeSheet() {
+            const id = sheetId;
+            sheetId = '';
+            document.getElementById('sheet').classList.remove('on');
+            document.body.classList.remove('sheet-open');
+            if (id) document.getElementById('pick-' + id).focus({ preventScroll: true });
+        }
+
+        function showSheet() {
+            const options = [...document.getElementById(sheetId).options], list = document.getElementById('sheet-list'), chosen = options.filter(o => o.selected).length;
+            document.getElementById('sheet-title').innerText = '選擇' + pickLabel(sheetId);
+            document.getElementById('sheet-count').innerText = chosen ? `已選 ${chosen} 項` : '可複選，不選代表全部';
+            document.getElementById('sheet-clear').disabled = !chosen;
+            document.getElementById('sheet-next').disabled = !nextPick();
+            const keep = list.scrollTop, focused = [...list.children].indexOf(document.activeElement);
+            list.replaceChildren(...options.map((option, i) => {
+                const row = document.createElement('button'), name = document.createElement('span'), count = document.createElement('em');
+                row.type = 'button';
+                row.setAttribute('role', 'checkbox');
+                row.setAttribute('aria-checked', option.selected);
+                name.innerText = option.value;
+                count.innerText = (option.innerText.match(/\((\d+ 題)\)$/) || ['', ''])[1];
+                row.append(document.createElement('i'), name, count);
+                row.onclick = () => { option.selected = !option.selected; onFilterChange(sheetId); showPick(sheetId); };
+                return row;
+            }));
+            list.scrollTop = keep;
+            if (focused >= 0 && list.children[focused]) list.children[focused].focus({ preventScroll: true });
+        }
+
+        function clearSheet() {
+            [...document.getElementById(sheetId).options].forEach(o => { o.selected = false; });
+            onFilterChange(sheetId);
+            showPick(sheetId);
+        }
+
+        // 下一個開放中的選單
+        function nextPick() {
+            const ids = FILTERS.map(f => f[0]);
+            return ids.slice(ids.indexOf(sheetId) + 1).find(id => !document.getElementById(id).disabled) || '';
+        }
+
+        function nextSheet() {
+            const id = nextPick();
+            if (!id) return;
+            document.getElementById('pick-' + id).scrollIntoView({ block: 'center' });
+            openSheet(id);
+        }
+
+        document.addEventListener('keydown', event => { if (event.key === 'Escape' && sheetId) closeSheet(); });
 
         function updateAvailableCount() {
             if (!globalQuestions.length) return 0;
@@ -2091,20 +2235,21 @@
         async function resumePendingJob() {
             let job = null;
             try { job = JSON.parse(localStorage.getItem(PENDING_JOB_KEY)); } catch (e) { }
-            if (!job || job.uid !== currentUser.uid || Date.now() - job.time > 30 * 60 * 1000) {
+            if (!job || job.uid !== currentUser.uid || Date.now() - job.time > 3 * 60 * 60 * 1000) {
                 savePendingJob(null);
                 return;
             }
             await waitForJob(job.id, job.uid, job.subject, null, true);
         }
 
+        const LEAVE_NOTE = "。可以先離開，後端會繼續做；3 小時內重新打開這個頁面，考卷就會傳到聊天室";
         const STAGE_TEXT = { prepare: '正在抽題、準備附圖', exam: '正在排版測驗卷', exam_up: '正在儲存測驗卷', ans: '正在排版解答卷', ans_up: '正在儲存解答卷，快好了' };
         function showQueueState(state) {
             const minutes = Math.max(1, Math.ceil((state.wait_seconds || 60) / 60));
             if (state.status === 'waiting' && state.ahead > 0) {
-                setLoadingState(`排隊中，前面還有 ${state.ahead} 人`, 'stage' in state ? "右上角是預計完成的時間，請不要關閉視窗" : `預計 ${minutes} 分鐘左右完成，請不要關閉視窗`);
+                setLoadingState(`排隊中，前面還有 ${state.ahead} 人`, 'stage' in state ? "右上角是預計完成的時間" + LEAVE_NOTE : `預計 ${minutes} 分鐘左右完成` + LEAVE_NOTE);
             } else {
-                setLoadingState("輪到您了，正在組卷...", `${STAGE_TEXT[state.stage] || '產生測驗卷與解答中'}，請不要關閉視窗`);
+                setLoadingState("輪到您了，正在組卷...", `${STAGE_TEXT[state.stage] || '產生測驗卷與解答中'}` + LEAVE_NOTE);
             }
         }
         // 後端回報還要幾秒，再加上查詢間隔、傳到聊天室和網路延遲的時間
